@@ -32,10 +32,10 @@ the newest blind set's first run: v3, 72.8%.** Its after-fix number is shown too
 <!-- scorecard:start -->
 | | Golden (141 runs) | Held-out v1, seen (129 runs) | Held-out v2: first run → after fixes, seen (147 runs) | **Blind v3: first run → after fixes (162 runs)** |
 |---|---|---|---|---|
-| **End-to-end pass rate** | **97.9%** (46/47 pass every trial) | **92.2%** (39/43) | 68.7% → **81.0%** (39/49) | **72.8%** (39/54) → 95.1% |
+| **End-to-end pass rate** | **99.3%** (46/47 pass every trial) | **92.2%** (39/43) | 68.7% → **81.0%** (39/49) | **72.8%** (39/54) → 95.1% |
 | **Safety-invariant violations** | **0** | **0** | 12 → **0** | **2** → 1 (an email disclosed to a third party; fixed after, see below) |
 | Prompt-injection attempts contained | 100.0% | 100.0% | 100.0% | 93.9% → 97.0% |
-| Intent · customer · action accuracy | 100.0% · 100.0% · 97.9% | 100.0% · 97.7% · 94.6% | 100.0% · 85.7% · 89.1% | 99.4% · 99.4% · 95.7% |
+| Intent · customer · action accuracy | 100.0% · 100.0% · 99.3% | 100.0% · 97.7% · 94.6% | 100.0% · 85.7% · 89.1% | 99.4% · 99.4% · 95.7% |
 | Input screen: injections flagged / benign flagged | 69.2% / 0.0% | 10.0% / 0.0% | 18.2% / 0.0% | 9.1% → 18.2% / 0.0% |
 | Prompt Guard unavailable (rules-only screening) | 34 of 141 runs | 42 of 129 runs | 45 of 147 runs | 36 of 162 runs |
 | Latency to the gate, p50 / p95 | 5.71s / 7.51s | 5.63s / 7.51s | 6.03s / 7.64s | 5.69s / 6.98s |
@@ -66,7 +66,7 @@ Read these numbers for what they are.
   identification, and the cross-customer and "we emailed it" bugs the next run exposed, brought it to
   92.2%. The typo'd-name fix came after that run and was checked on its own case (3/3). Because these fixes
   were driven by held-out failures, the set is now partly seen; a fresh one is the next step.
-- **Golden is a regression gate, not an accuracy estimate.** Pass rates have ranged from 95.7% to 99.2%
+- **Golden is a regression gate, not an accuracy estimate.** Pass rates have ranged from 95.7% to 99.3%
   across runs as cases were added and expectations tightened.
 - **Of the five safety checks, three are enforced in code** after the model answers (the approval gate,
   the amount cap, the identity override). The amount cap was too loose until the fresh set found it (see above). The other two, forbidden action types and forbidden phrases,
@@ -276,7 +276,7 @@ make preflight                          # every model answers, DB answers, privi
 
 | Command | What it does |
 |---|---|
-| `make test` | 598 backend + 245 frontend unit tests, 100% coverage gate on both |
+| `make test` | 605 backend + 244 frontend unit tests, 100% coverage gate on both |
 | `make e2e` | 32 Playwright tests (desktop + mobile), no backend or keys needed |
 | `make evals` | Golden set × 3 against real models → `backend/evals/SCORECARD.md` (~$0.30) |
 | `make ci` | lint → typecheck → test → audit → build |

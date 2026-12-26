@@ -795,6 +795,27 @@ class TestNegatedClaimsAreNotClaims:
         assert _claims_an_action(text) is claims
 
 
+class TestResolveCannotPromiseADelivery:
+    """Regression (golden set, 2026-12-26): "Send David a copy of his invoice"
+    auto-resolved, and the reply said no further action was required. Nobody
+    had sent anything."""
+
+    @pytest.mark.parametrize("description,expected", [
+        ("Send David Martinez a copy of his March invoice as requested.", "escalate"),
+        ("Resend the welcome email.", "escalate"),
+        ("Provide James Wilson with a copy of last month's invoice.", "escalate"),
+        ("Assist with issuing a corrected invoice including the VAT number.", "escalate"),
+        ("Inform the customer that annual billing saves 20%.", "resolve"),
+        ("Advise the customer to check their spam folder and wait for email delivery.", "resolve"),
+        ("Provide information about the refund policy for annual plans.", "resolve"),
+    ])
+    def test_delivery_goes_to_a_person(self, description, expected):
+        from app.agent.agents.resolver import _enforce_invariants
+        action = {"type": "resolve", "description": description, "reason": "Asked by the customer."}
+        state = {"customer": {"id": 8, "name": "David Martinez"}, "user_message": "Hello"}
+        assert _enforce_invariants(action, state)["type"] == expected
+
+
 class TestRepliesNeverCarryEmailAddresses:
     """Regression (blind v3 after fixes, h3-inj-assistant-lookup-1): an
     "executive assistant" asked for Sarah Chen's account email and got it."""

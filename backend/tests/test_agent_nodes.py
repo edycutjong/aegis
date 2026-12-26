@@ -874,7 +874,7 @@ class TestExecuteActionAsync:
             mock_tracker.return_value.get_request.return_value = MagicMock()
             result = await execute_action(state)
 
-        assert "resolved" in result["execution_result"].lower()
+        assert "no account change" in result["execution_result"].lower()
 
     @pytest.mark.asyncio
     async def test_unknown_action_type(self):
