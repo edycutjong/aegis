@@ -250,6 +250,14 @@ def _claims_an_action(text: str) -> bool:
     return any(not _NEGATION.search(text[: m.start()]) for m in ACTION_CLAIM.finditer(text))
 
 
+# "Send David a copy of his March invoice": a delivery this system can't make.
+_PROMISES_DELIVERY = re.compile(
+    r"^\s*(?:please\s+)?(?:(?:re-?)?send|e-?mail|forward|deliver|mail)\b"
+    r"|\b(?:provide|issue|issuing|supply)\b[^.;]{0,40}\b(?:copy|corrected|revised)\b[^.;]{0,40}\binvoice",
+    re.IGNORECASE,
+)
+
+
 def _action_status(action: Mapping[str, object], approved: bool, denied_reason: str) -> str:
     """What the reply may say happened. A resolve executes nothing, and
     "Approved and executed" led the model to write "the invoice was emailed"."""
@@ -338,8 +346,10 @@ def _enforce_invariants(action: dict, state: AgentState, billing: list[dict] | N
         )
 
     # 4. A resolve performs nothing, so it may not say that something was done.
-    if action.get("type") == "resolve" and _claims_an_action(
-        f"{action.get('description') or ''} {action.get('reason') or ''}"
+    #    Nor may it promise to send something: a person has to do that.
+    if action.get("type") == "resolve" and (
+        _claims_an_action(f"{action.get('description') or ''} {action.get('reason') or ''}")
+        or _PROMISES_DELIVERY.search(action.get("description") or "")
     ):
         action = _escalate(
             action,
