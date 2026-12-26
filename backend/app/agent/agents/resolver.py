@@ -613,7 +613,7 @@ async def execute_action(state: AgentState, config: RunnableConfig | None = None
         "suspend": f"Account suspension recommended for {customer_name}. Awaiting compliance team processing.",
         "reactivate": f"Account reactivation recommended for {customer_name}. Awaiting account team processing.",
         "escalate": f"Ticket escalated to senior support manager for {customer_name}.",
-        "resolve": "Ticket resolved. No further action required.",
+        "resolve": "Reply prepared for the customer. No account change was needed.",
     }
     result = results.get(action_type, "Action completed.")
 
