@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, CircleCheck, CornerDownLeft, Hourglass, RotateCcw, ServerOff, TriangleAlert, UsersRound } from "lucide-react";
+import { REPO_URL } from "@/components/TopBar";
 import ApprovalGate from "./ApprovalGate";
 import PipelineRail from "./PipelineRail";
 import RunReceipt from "./RunReceipt";
@@ -59,7 +60,10 @@ function EmptyState({ onPreset, backendDown }: { onPreset: (p: Preset) => void; 
             </p>
             {backendDown && (
                 <p className="inline-note mt-4">
-                    <ServerOff size={14} aria-hidden="true" /> The agent API is offline right now. Examples will run once it&apos;s back.
+                    <ServerOff size={14} aria-hidden="true" /> The agent API is offline right now. Examples will run once it&apos;s back.{" "}
+                    <a href={`${REPO_URL}/blob/main/docs/demo.gif`} target="_blank" rel="noreferrer" className="underline">
+                        Watch the recorded demo
+                    </a>
                 </p>
             )}
             <ul className="featured">

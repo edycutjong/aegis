@@ -101,6 +101,7 @@ describe("Dashboard", () => {
         expect(await screen.findByText("Offline")).toBeInTheDocument();
         expect(screen.getByText("Telemetry offline")).toBeInTheDocument();
         expect(screen.getByText(/offline right now/)).toBeInTheDocument();
+        expect(screen.getByRole("link", { name: /recorded demo/ })).toHaveAttribute("href", expect.stringContaining("demo.gif"));
     });
 
     it("polls metrics on an interval", async () => {
