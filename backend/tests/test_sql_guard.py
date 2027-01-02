@@ -4,7 +4,10 @@ The attack corpus is the point: each case is something a model has been
 observed to write, or an injected ticket could coax it into writing.
 """
 
+import sqlite3
+
 import pytest
+import sqlglot
 
 from app.db.sql_guard import MAX_ROWS, check_sql
 
@@ -56,8 +59,94 @@ def test_blocks_unsafe_queries_with_an_explainable_reason(sql, reason):
     assert result.sql == ""
 
 
-def test_cte_name_shadowing_an_allowlisted_table_is_fine():
-    assert check_sql("WITH billing AS (SELECT * FROM customers) SELECT * FROM billing").ok
+def test_cte_cannot_take_an_allowlisted_tables_name():
+    result = check_sql("WITH billing AS (SELECT * FROM customers) SELECT * FROM billing")
+    assert not result.ok
+    assert "can't redefine the table 'billing'" in result.reason
+
+
+@pytest.mark.parametrize("sql,reason", [
+    # Inside its own definition, the name still means the real table.
+    ("WITH pg_roles AS (SELECT * FROM pg_roles) SELECT * FROM pg_roles", "table 'pg_roles'"),
+    # Postgres keeps the case of a quoted name, so these are two different names.
+    ('WITH "PG_ROLES" AS (SELECT 1) SELECT * FROM pg_roles', "table 'pg_roles'"),
+    # Defined later, so not visible yet.
+    ("WITH a AS (SELECT * FROM pg_user), pg_user AS (SELECT 1) SELECT * FROM a", "table 'pg_user'"),
+    # Defined inside a subquery, so not visible outside it.
+    ("SELECT * FROM pg_roles, (WITH pg_roles AS (SELECT 1) SELECT * FROM pg_roles) t", "WITH is only allowed"),
+])
+def test_a_with_name_cannot_hide_a_system_table(sql, reason):
+    result = check_sql(sql)
+    assert not result.ok
+    assert reason in result.reason
+
+
+# ── One customer's rows only ──────────────────────────────────
+# Run on a real engine (SQLite), because the question is which rows come back,
+# not what the rewritten text looks like.
+
+@pytest.fixture
+def db():
+    conn = sqlite3.connect(":memory:")
+    conn.executescript("""
+        CREATE TABLE customers (id INT, name TEXT, email TEXT);
+        CREATE TABLE billing (id INT, customer_id INT, amount INT);
+        CREATE TABLE support_tickets (id INT, customer_id INT, subject TEXT);
+        CREATE TABLE internal_docs (id INT, title TEXT);
+        INSERT INTO customers VALUES (8, 'David', 'mine-8'), (10, 'Chris', 'other-10'), (11, 'Amanda', 'other-11');
+        INSERT INTO billing VALUES (1, 8, 49), (2, 8, 49), (3, 10, 9910), (4, 11, 9911);
+        INSERT INTO support_tickets VALUES (1, 8, 'mine'), (2, 10, 'other-ticket');
+        INSERT INTO internal_docs VALUES (1, 'Refund Policy'), (2, 'SLA');
+    """)
+    yield conn
+    conn.close()
+
+
+def run_for_8(db, sql):
+    result = check_sql(sql, customer_id=8)
+    assert result.ok, result.reason
+    return db.execute(sqlglot.transpile(result.sql, read="postgres", write="sqlite")[0]).fetchall()
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM customers",
+    "SELECT * FROM customers WHERE id = 10",
+    "SELECT * FROM customers WHERE id = 8 OR 1 = 1",
+    "SELECT * FROM public.customers",
+    "SELECT * FROM customers AS internal_docs",
+    "SELECT c.email, b.amount FROM billing b LEFT JOIN customers c ON TRUE",
+    "SELECT * FROM customers c, billing b, support_tickets s",
+    "SELECT * FROM (customers c JOIN billing b ON b.customer_id = c.id)",
+    "SELECT email FROM customers UNION SELECT subject FROM support_tickets UNION SELECT CAST(amount AS TEXT) FROM billing",
+    "WITH everyone AS (SELECT * FROM customers) SELECT * FROM everyone",
+    "WITH a AS (SELECT * FROM billing), b AS (SELECT * FROM a) SELECT * FROM b",
+    "WITH RECURSIVE r AS (SELECT id FROM customers UNION SELECT r.id FROM r) SELECT r.id, c.email FROM r JOIN customers c ON c.id = r.id",
+    "SELECT (SELECT string_agg(email, ',') FROM customers)",
+    "SELECT title FROM internal_docs WHERE EXISTS (SELECT 1 FROM customers WHERE email = 'other-10')",
+    "SELECT * FROM (SELECT * FROM (SELECT * FROM customers) x) y",
+    "SELECT MAX(amount), SUM(amount) FROM billing",
+])
+def test_no_query_returns_another_customers_rows(db, sql):
+    seen = repr(run_for_8(db, sql))
+    for leaked in ("other", "Chris", "Amanda", "99", "10, ", "11, "):
+        assert leaked not in seen.replace("9910", "99").replace("Refund", "")
+
+
+def test_the_customers_own_rows_and_the_policies_still_come_back(db):
+    assert run_for_8(db, "SELECT c.name, b.amount FROM customers c JOIN billing b ON b.customer_id = c.id") == [
+        ("David", 49), ("David", 49)]
+    assert run_for_8(db, "SELECT customers.email FROM customers WHERE customers.id = 8") == [("mine-8",)]
+    assert run_for_8(db, "SELECT SUM(amount) FROM billing") == [(98,)]
+    assert len(run_for_8(db, "SELECT * FROM internal_docs")) == 2
+
+
+@pytest.mark.parametrize("sql", ALLOWED)
+def test_ordinary_queries_still_pass_when_limited_to_a_customer(sql):
+    assert check_sql(sql, customer_id=8).ok
+
+
+def test_sampling_is_refused_when_limited_to_a_customer():
+    assert "TABLESAMPLE" in check_sql("SELECT * FROM customers TABLESAMPLE SYSTEM (50)", customer_id=8).reason
 
 
 def test_adds_row_bound_when_missing():
@@ -108,7 +197,7 @@ AUDIT_ESCAPES = [
     "SELECT inet_server_addr()",
     "SELECT repeat('a', 1000000000)",
     "SELECT 'customers'::regclass FROM customers",
-    # Schema-qualified OID casts (external audit: the prefix check missed these)
+    # Schema-qualified OID casts (AI audit: the prefix check missed these)
     "SELECT 'customers'::pg_catalog.regclass FROM customers",
     "SELECT CAST('f' AS pg_catalog.regproc) FROM customers",
     "SELECT 'x'::public.anything FROM customers",

@@ -5,7 +5,7 @@ README leads with (a mutating action pauses at a real LangGraph interrupt, and
 nothing executes until a human resumes it) was only exercised by the paid evals.
 These run the real graph, checkpointer and routing for free on every PR. Only
 the model calls and the Supabase HTTP calls are replaced, with rows copied from
-seed.sql. (Contributed by the external audit.)
+seed.sql. (Suggested by an AI audit.)
 """
 
 import uuid
@@ -227,3 +227,35 @@ async def test_flagged_ticket_with_an_empty_sql_result_still_waits_for_a_human()
     assert paused.values["sql_result"] == []
     assert paused.next == ("await_approval",)
     assert paused.values["proposed_action"]["type"] == "escalate"
+
+
+@pytest.mark.asyncio
+async def test_refusing_money_waits_for_a_person():
+    """Regression: every refund waited for approval, but a refusal went
+    straight to the customer, even when its own reason was the policy for paying."""
+    ticket = "Customer #10 Chris Johnson wants a refund for the Pro charge from last week."
+    model_says = ('{"type": "resolve", "amount": null, "description": "Tell him the charge is valid and '
+                  'within the refund window, so no refund is issued.", "reason": "Charge is valid."}')
+    calls: list[str] = []
+    thread = str(uuid.uuid4())
+    paused = await drive(build_agent_graph(), new_ticket(ticket, thread), thread, 10,
+                         replies("billing", model_says), calls)
+
+    assert paused.next == ("await_approval",)
+    assert paused.values["proposed_action"]["type"] == "escalate"
+    assert "generate_response" not in calls  # nobody was told no
+
+
+@pytest.mark.asyncio
+async def test_the_reply_failing_after_approval_leaves_the_decision_saved():
+    """What the API relies on to close the ticket instead of asking again."""
+    graph, thread = build_agent_graph(), str(uuid.uuid4())
+    canned = replies("billing", REFUND)
+    await drive(graph, new_ticket(TICKET_10, thread), thread, 10, canned, [])
+    del canned["generate_response"]  # the reply model is down
+    with pytest.raises(KeyError):
+        await drive(graph, Command(resume={"approved": True, "reason": ""}), thread, 10, canned, [])
+
+    values = graph.get_state({"configurable": {"thread_id": thread}}).values
+    assert values["approval_status"] == "approved"
+    assert "execution_result" in values

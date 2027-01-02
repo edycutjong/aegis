@@ -455,6 +455,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT * FROM customers WHERE id = 8"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -474,6 +475,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT missing_col FROM customers"
         state["sql_retry_count"] = 1
 
@@ -486,6 +488,7 @@ class TestExecuteSqlAsync:
     @pytest.mark.asyncio
     async def test_empty_query(self):
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = ""
 
         result = await execute_sql(state)
@@ -501,6 +504,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT 1"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -518,6 +522,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT bad_col FROM customers"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -1051,6 +1056,7 @@ class TestExecuteSqlNonStringError:
             "error": 42,  # Neither str nor dict
         })
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT 1"
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
             result = await execute_sql(state)
@@ -1445,6 +1451,7 @@ class TestSqlGuardInExecuteSql:
         mock_db.execute_sql = AsyncMock()
         state = _make_full_state("show me everything")
         state["sql_query"] = "SELECT * FROM mrr_board.customers"
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_retry_count"] = 1
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -1462,11 +1469,27 @@ class TestSqlGuardInExecuteSql:
         mock_db.execute_sql = AsyncMock(return_value={"success": True, "data": []})
         state = _make_full_state("q")
         state["sql_query"] = "select * from customers"
+        state["customer"] = {"id": 8, "name": "David Martinez"}
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
             await execute_sql(state)
 
-        assert mock_db.execute_sql.call_args[0][0] == "SELECT * FROM customers LIMIT 50"
+        assert mock_db.execute_sql.call_args[0][0] == (
+            "SELECT * FROM (SELECT * FROM customers WHERE id = 8) AS customers LIMIT 50"
+        )
+
+    @pytest.mark.asyncio
+    async def test_no_validated_customer_means_no_query(self):
+        mock_db = MagicMock()
+        mock_db.execute_sql = AsyncMock()
+        state = _make_full_state("q")
+        state["sql_query"] = "SELECT * FROM customers"
+
+        with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
+            result = await execute_sql(state)
+
+        mock_db.execute_sql.assert_not_called()
+        assert "no validated customer" in result["sql_error"]
 
 
 class TestStripFences:

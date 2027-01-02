@@ -294,6 +294,7 @@ class TestApproveEndpoint:
 
         mock_graph = MagicMock()
         mock_graph.astream = mock_astream_fail
+        mock_graph.get_state.return_value.values = {}
 
         with patch("app.main.agent_graph", mock_graph):
             response = client.post(
@@ -303,6 +304,44 @@ class TestApproveEndpoint:
 
         assert response.status_code == 500
         del thread_store["error-approval"]
+
+    @pytest.mark.parametrize("approved,metrics", [(True, True), (False, True), (True, False)])
+    def test_a_failed_reply_does_not_strand_a_decided_ticket(self, client, approved, metrics):
+        """Regression: the reply model failed after the decision was saved, the
+        server answered 500, and every retry was refused with a 400."""
+        from app.main import thread_store
+
+        thread_store["reply-failed"] = {"message": "m", "status": "awaiting_approval", "thought_log": [],
+                                        "proposed_action": {"type": "refund"}, "final_response": None}
+
+        async def reply_fails(*args, **kwargs):
+            yield {"await_approval": {"thought_log": ["✓ Human decision"]}}
+            raise RuntimeError("provider down: org-secret")
+
+        graph, tracker = MagicMock(), MagicMock()
+        graph.astream = reply_fails
+        graph.get_state.return_value.values = {"approval_status": "approved" if approved else "denied"}
+        if not metrics:
+            tracker.get_request.return_value = None
+        with patch("app.main.agent_graph", graph), patch("app.main.get_tracker", return_value=tracker):
+            response = client.post("/api/approve/reply-failed", json={"approved": approved, "reason": ""})
+
+        assert response.status_code == 200
+        result = response.json()["result"]
+        assert ("not been carried out yet" in result) is approved
+        assert ("No changes were made" in result) is not approved
+        assert "a person needs to send one" in result
+        assert "org-secret" not in str(thread_store["reply-failed"])
+        assert thread_store["reply-failed"]["status"] == "completed"
+        if metrics:
+            assert tracker.get_request.return_value.approved is approved
+        tracker.complete_request.assert_called_once_with("reply-failed", error=True)
+        del thread_store["reply-failed"]
+
+    def test_an_oversized_note_is_refused(self, client):
+        """Regression: four million characters reached the paid model."""
+        response = client.post("/api/approve/any", json={"approved": False, "reason": "x" * 501})
+        assert response.status_code == 422
 
     def test_approve_no_metrics_skips_approved_assignment(self, client):
         """When tracker.get_request returns None (metrics were
@@ -446,6 +485,7 @@ class TestRunAgent:
 
         mock_graph = MagicMock()
         mock_graph.astream = mock_astream_fail
+        mock_graph.get_state.return_value.values = {}
 
         with patch("app.main.agent_graph", mock_graph):
             await _run_agent("error-test", "test")
@@ -762,7 +802,7 @@ class TestGetTableDataEndpoint:
             assert data["rows"] == []
 
     def test_emails_are_masked(self, client):
-        """Regression (external audit): the public table viewer returned every customer's email."""
+        """Regression (AI audit): the public table viewer returned every customer's email."""
         mock_db = AsyncMock()
         mock_db.execute_sql = AsyncMock(return_value={
             "success": True,
@@ -1020,6 +1060,7 @@ class TestErroredRunsLeaveTheTracker:
 
         graph = MagicMock()
         graph.astream = fail
+        graph.get_state.return_value.values = {}
         with patch("app.main.agent_graph", graph):
             await _run_agent("errored-run", "m")
 
@@ -1043,6 +1084,7 @@ class TestErroredRunsLeaveTheTracker:
 
         graph = MagicMock()
         graph.astream = fail
+        graph.get_state.return_value.values = {}
         with patch("app.main.agent_graph", graph):
             assert client.post("/api/approve/errored-approval", json={"approved": True, "reason": ""}).status_code == 500
 

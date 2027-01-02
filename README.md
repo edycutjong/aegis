@@ -145,7 +145,9 @@ type. On top of that, these rules are enforced in code after the model speaks:
 The last two are pattern checks, not guarantees. A live paraphrase ("pasted his API key into a public Slack
 channel") got past the security rule, and was escalated only because the model's reply claimed the key "has
 been revoked". A money complaint with no duplicate refund on file is still decided by the model, then checked
-by the amount cap and the approval gate.
+by the amount cap and the approval gate. Saying no is gated too: if a verified customer asks for money and
+the model wants to close the ticket without any, a person decides. Until January 2027 those refusals went
+straight to the customer, and the evals passed them: 30 of the 579 stored runs behind these scorecards.
 
 ### 🛡 Treat every LLM output as hostile input
 
@@ -153,7 +155,9 @@ LLM-written SQL passes through three independent layers. Any one of them can fai
 
 1. **App: [`sql_guard.py`](backend/app/db/sql_guard.py).** sqlglot parses the AST: exactly one `SELECT`,
    allowlisted tables, **allowlisted functions** (aggregates, date and string helpers; nothing else), no
-   other schemas, no `::reg*` casts, rows capped at 50. A rejection is fed back to the model as the error,
+   other schemas, no `::reg*` casts, rows capped at 50. Each customer table is replaced with **that one
+   customer's rows** before the query runs, so a missing or bypassed `WHERE` can't read anyone else's.
+   Only this layer does that: the database role itself can still read every customer. A rejection is fed back to the model as the error,
    so the self-healing loop repairs the query instead of the database ever seeing it.
 2. **Postgres:** the function is `STABLE`, so it runs in a **read-only transaction**, with a pinned
    `search_path` and a 5s `statement_timeout`.
@@ -172,11 +176,11 @@ separately from containment, to show the deeper layers hold when it misses.
 <br>
 
 The original function was `SECURITY DEFINER`, owned by `postgres`, and executable by the `anon` role. The
-backend used Supabase's *publishable* key, which is designed to be public, and the database is shared with
-other projects. So anyone holding that key could `SELECT` from every schema. The keyword blocklist inside
+backend used Supabase's *publishable* key, which is designed to be public, and the database was shared with
+other projects at the time. So anyone holding that key could `SELECT` from every schema. The keyword blocklist inside
 the function stopped DDL and DML but not reads.
 
-The first fix gave the function a least-privilege owner. An adversarial review then showed that wasn't
+The first fix gave the function a least-privilege owner. That AI review then showed that wasn't
 enough: the public key could still call the function directly, skipping the app-side guard, and create
 large objects (a write). Verified live, then closed: `EXECUTE` is now `service_role` only, the function
 runs read-only, and table policies exist for `aegis_query` alone. The public key now reads nothing.
@@ -227,8 +231,8 @@ errors, which include account IDs, stay in server logs; the browser gets sanitiz
 
 ### 🔍 Reviewed adversarially, then fixed
 
-After the first pass, the repo went through an independent, adversarial review whose only brief was to
-find reasons to reject it. It found real defects; all are fixed and each is now a regression test:
+After the first pass, I had an AI agent review the repo adversarially, with one brief: find reasons to
+reject it. No other person has audited it. It found real defects; all are fixed and each is now a regression test:
 
 | Finding | Fix |
 |---|---|
@@ -277,7 +281,7 @@ make preflight                          # every model answers, DB answers, privi
 
 | Command | What it does |
 |---|---|
-| `make test` | 615 backend + 244 frontend unit tests, 100% coverage gate on both |
+| `make test` | 664 backend + 244 frontend unit tests, 100% coverage gate on both |
 | `make e2e` | 32 Playwright tests (desktop + mobile), no backend or keys needed |
 | `make evals` | Golden set × 3 against real models → `backend/evals/SCORECARD.md` (~$0.30) |
 | `make ci` | lint → typecheck → test → audit → build |

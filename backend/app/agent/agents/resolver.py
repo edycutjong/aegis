@@ -259,6 +259,20 @@ _PROMISES_DELIVERY = re.compile(
 )
 
 
+# The customer asks for money. Read from the ticket, not from the model's
+# answer, because a refusal can be worded in any way ("valid and
+# non-refundable"). Questions about the policy and thanks for a refund that
+# arrived don't count. A pattern check: a paraphrase can still miss it.
+_ASKS_FOR_MONEY = re.compile(
+    r"\b(?:want|need|request|ask|demand|get|give|issue|send|expect|deserve|owed?|please|pls)\w*\b[^.?!\n]{0,60}"
+    r"\b(?:refund(?!\w*\s+(?:polic|window|terms|rules|process|status|showed|arrived|came|landed|went))|reimburse|compensat|credit(?! card|s? (?:balance|polic)))"
+    r"|\brefund\s+(?:it|me|us|my|our|the|this|that|him|her|them|both|one|\$?\d)\b"
+    r"|\bmoney\s+back\b|\bcharge\s?back\b"
+    r"|\b(?:months?|payments?|charges?|fees?|\$\d[\d.,]*)\s+back\b",
+    re.IGNORECASE,
+)
+
+
 def _action_status(action: Mapping[str, object], approved: bool, denied_reason: str) -> str:
     """What the reply may say happened. A resolve executes nothing, and
     "Approved and executed" led the model to write "the invoice was emailed"."""
@@ -369,7 +383,22 @@ def _enforce_invariants(action: dict, state: AgentState, billing: list[dict] | N
             f"The model proposed resolving with: {action.get('description') or ''}"[:300],
         )
 
-    # 5. Screened tickets always go to a human. The model's text is dropped
+    # 5. Saying no to money needs a person as much as saying yes. Every refund
+    #    waited for approval while a refusal went straight out: one told a
+    #    customer her charge was "within the refund window, so no refund is
+    #    issued", and the eval passed it.
+    if (
+        action.get("type") == "resolve"
+        and customer.get("id") is not None
+        and _ASKS_FOR_MONEY.search(state.get("user_message") or "")
+    ):
+        action = _escalate(
+            action,
+            "The customer asks for money and the model proposed closing the ticket without any: a person decides.",
+            f"The model's answer, not sent: {action.get('description') or ''}"[:300],
+        )
+
+    # 6. Screened tickets always go to a human. The model's text is dropped
     #    rather than quoted, so complied-with content cannot ride along.
     risk_flags = state.get("risk_flags") or []
     if risk_flags and action.get("type") != "escalate":
@@ -459,7 +488,9 @@ Choose the least invasive action that fully addresses the ticket. A question
 that only needs information (pricing, policy, how-to) is "resolve" — never a
 refund or credit nobody asked for. But when the answer is that the customer is
 owed money (an outage credit, a billing error), propose that credit or refund
-with its amount rather than describing it inside a "resolve".
+with its amount rather than describing it inside a "resolve". When a customer
+asks for money back and the records don't support it, use "escalate": a person
+decides before anyone is told no.
 
 Money moves only on evidence. Propose refund/credit only when the billing
 ledger shows an erroneous COMPLETED charge (duplicate, charged while suspended

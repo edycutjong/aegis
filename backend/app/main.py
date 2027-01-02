@@ -96,9 +96,13 @@ class ChatResponse(BaseModel):
     cache_hit: bool = False
 
 
+MAX_REASON_CHARS = 500  # the UI stops at 300
+
+
 class ApprovalRequest(BaseModel):
     approved: bool
-    reason: str = ""
+    # Goes into the reply prompt, so it is bounded like the ticket itself.
+    reason: str = Field(default="", max_length=MAX_REASON_CHARS)
 
 
 class ApprovalResponse(BaseModel):
@@ -369,6 +373,12 @@ async def stream_thoughts(thread_id: str):
     return EventSourceResponse(event_generator())
 
 
+def _recorded_decision(config: dict) -> str | None:
+    """"approved" or "denied" once the graph has saved the person's decision."""
+    status = agent_graph.get_state(config).values.get("approval_status")
+    return status if status in ("approved", "denied") else None
+
+
 @app.post("/api/approve/{thread_id}", response_model=ApprovalResponse)
 async def approve_action(thread_id: str, request: ApprovalRequest):
     """Resume the interrupted workflow with human approval/denial.
@@ -419,9 +429,32 @@ async def approve_action(thread_id: str, request: ApprovalRequest):
 
     except Exception as e:
         message = public_error(e)
+        print(f"[Approve Error] {thread_id}: {e}")
+
+        # The decision is saved before the reply is written. If only the reply
+        # failed, asking the person to decide again would strand the ticket:
+        # the graph has moved on and every retry was refused. Say what was
+        # decided, in fixed text, and close it.
+        recorded = _recorded_decision(config)
+        if recorded:
+            result = (
+                f"Decision recorded: {recorded}. "
+                + ("It was passed to the responsible team and has not been carried out yet. " if recorded == "approved"
+                   else "No changes were made. ")
+                + "The customer reply could not be written, so a person needs to send one."
+            )
+            thread = thread_store[thread_id]
+            thread["thought_log"] = [*thread.get("thought_log", []), f"⚠ [Resolution] Reply not written: {message}"]
+            thread["final_response"] = result
+            thread["status"] = "completed"
+            metrics = get_tracker().get_request(thread_id)
+            if metrics:
+                metrics.approved = recorded == "approved"
+            get_tracker().complete_request(thread_id, error=True)
+            return ApprovalResponse(thread_id=thread_id, status="completed", result=result)
+
         thread_store[thread_id]["status"] = "error"
         thread_store[thread_id]["error"] = message
-        print(f"[Approve Error] {thread_id}: {e}")
         get_tracker().complete_request(thread_id, error=True)
         raise HTTPException(status_code=500, detail=message)
 

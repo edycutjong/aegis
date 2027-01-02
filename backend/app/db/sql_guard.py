@@ -65,8 +65,77 @@ def _reject(reason: str) -> GuardResult:
     return GuardResult(ok=False, reason=reason)
 
 
-def check_sql(sql: str) -> GuardResult:
-    """Validate one LLM-generated query. Returns normalized SQL when allowed."""
+# Tables holding customer data, and the column that says whose row it is.
+# internal_docs is company policy and belongs to nobody.
+OWNER_COLUMN = {"customers": "id", "billing": "customer_id", "support_tickets": "customer_id"}
+
+
+def _pg_name(identifier: exp.Expression) -> str:
+    """The name Postgres sees: "Quoted" keeps its case, unquoted is lowercased.
+
+    Without this, `WITH "PG_ROLES" AS (...) SELECT * FROM pg_roles` looks like
+    it reads the WITH name while Postgres reads the system table.
+    """
+    return identifier.name if identifier.args.get("quoted") else identifier.name.lower()
+
+
+def _real_tables(tree: exp.Expression) -> list[exp.Table] | str:
+    """Every reference to a real table, or the reason the query is refused.
+
+    A name defined by WITH isn't a table, but only where that name is visible:
+    in `WITH t AS (SELECT * FROM t)` the inner `t` is the real one. So WITH is
+    allowed only at the top, can't reuse a real table's name, and each
+    reference is resolved against the names defined before it.
+    """
+    top = next((w for w in tree.find_all(exp.With) if w.parent is tree), None)
+    if any(w is not top for w in tree.find_all(exp.With)):
+        return "WITH is only allowed at the start of the query"
+
+    visible_in: dict[int, set[str]] = {}
+    names: set[str] = set()
+    for cte in top.expressions if top else []:
+        name = _pg_name(cte.args["alias"].this)
+        if name.lower() in ALLOWED_TABLES:
+            return f"WITH can't redefine the table '{name}'"
+        visible_in[id(cte)] = names | ({name} if top and top.args.get("recursive") else set())
+        names = names | {name}
+
+    real = []
+    for table in tree.find_all(exp.Table):
+        cte = table.find_ancestor(exp.CTE)
+        visible = visible_in[id(cte)] if cte else names
+        if table.db or not isinstance(table.this, exp.Identifier) or _pg_name(table.this) not in visible:
+            real.append(table)
+    return real
+
+
+def _limit_to_customer(tables: list[exp.Table], customer_id: int) -> None:
+    """Replace each customer table with that customer's rows only.
+
+    The model's own WHERE clause can't be trusted to do this (it can be
+    missing, or OR'd away), so the table it reads from already holds nothing
+    but the one customer, whatever the query around it says.
+    """
+    for table in tables:
+        column = OWNER_COLUMN.get(table.name.lower())
+        if column is None:
+            continue
+        rows = exp.select("*").from_(exp.to_table(table.name.lower())).where(
+            exp.column(column).eq(exp.Literal.number(customer_id))
+        )
+        scoped = rows.subquery(table.alias_or_name)
+        if table.args.get("alias"):
+            scoped.set("alias", table.args["alias"])
+        if table.args.get("joins"):
+            scoped.set("joins", table.args["joins"])
+        table.replace(scoped)
+
+
+def check_sql(sql: str, customer_id: int | None = None) -> GuardResult:
+    """Validate one LLM-generated query. Returns normalized SQL when allowed.
+
+    With a customer_id, the returned SQL can only read that customer's rows.
+    """
     text = (sql or "").strip().rstrip(";").strip()
     if not text:
         return _reject("empty query")
@@ -94,14 +163,14 @@ def check_sql(sql: str) -> GuardResult:
     if tree.find(exp.Lock):
         return _reject("row locking (FOR UPDATE/SHARE) is not allowed")
 
-    cte_names = {cte.alias_or_name.lower() for cte in tree.find_all(exp.CTE)}
-    for table in tree.find_all(exp.Table):
+    tables = _real_tables(tree)
+    if isinstance(tables, str):
+        return _reject(tables)
+    for table in tables:
         name = table.name.lower()
         schema = (table.db or "").lower()
         if schema and schema != "public":
             return _reject(f"schema '{schema}' is not allowed")
-        if name in cte_names and not schema:
-            continue
         if name not in ALLOWED_TABLES:
             allowed = ", ".join(sorted(ALLOWED_TABLES))
             return _reject(f"table '{name}' is not allowed (allowed: {allowed})")
@@ -120,6 +189,11 @@ def check_sql(sql: str) -> GuardResult:
         type_sql = cast.to.sql().lower()
         if "." in type_sql or type_sql.strip('"').startswith("reg"):
             return _reject(f"cast to {cast.to.sql()} is not allowed")
+
+    if customer_id is not None:
+        if tree.find(exp.TableSample):
+            return _reject("TABLESAMPLE is not allowed")
+        _limit_to_customer(tables, int(customer_id))
 
     # Bound the result size at the outermost level.
     limit = tree.args.get("limit")
