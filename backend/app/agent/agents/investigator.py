@@ -602,9 +602,11 @@ def should_retry_sql(state: AgentState) -> str:
     if state.get("sql_error") and state.get("sql_retry_count", 0) < 3:
         return "write_sql"  # Self-healing loop
 
-    # If SQL succeeded but returned 0 records, short-circuit
+    # If SQL succeeded but returned 0 records, short-circuit, unless the ledger
+    # fetched at validation has rows: the model's query may have filtered them
+    # out ("this month" matches nothing just after the month rolls over).
     records = state.get("sql_result", [])
-    if not state.get("sql_error") and len(records) == 0:
+    if not state.get("sql_error") and len(records) == 0 and not state.get("billing"):
         return "generate_response"  # No data found
 
     return "search_docs"

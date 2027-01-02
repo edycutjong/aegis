@@ -175,3 +175,30 @@ async def test_a_leaked_key_report_the_model_resolves_still_waits_for_a_person()
     assert state.next == ("await_approval",)
     assert state.values["proposed_action"]["type"] == "escalate"
     assert "final_response" not in state.values  # no reply went out
+
+
+@pytest.mark.asyncio
+async def test_empty_sql_result_still_reaches_the_gate_when_the_ledger_has_charges():
+    """A "this month" filter matches nothing once the month rolls over. The
+    ledger fetched at validation still holds both charges, so the ticket must
+    be decided on those, not closed with "no records were found"."""
+    class EmptyInvestigation(FakeDB):
+        async def execute_sql(self, query: str) -> dict:
+            if "date_trunc" in query.lower():  # the SQL guard re-renders it in capitals
+                return {"success": True, "data": []}
+            return await super().execute_sql(query)
+
+    canned = replies("billing", REFUND)
+    canned["write_sql"] = (
+        "SELECT id, amount FROM billing WHERE customer_id = 10 "
+        "AND created_at >= date_trunc('month', current_date)"
+    )
+    calls: list[str] = []
+    thread = str(uuid.uuid4())
+    with patch(f"{__name__}.FakeDB", EmptyInvestigation):
+        paused = await drive(build_agent_graph(), new_ticket(TICKET_10, thread), thread, 10, canned, calls)
+
+    assert paused.values["sql_result"] == []
+    assert "propose_action" in calls
+    assert paused.next == ("await_approval",)
+    assert paused.values["proposed_action"]["type"] == "refund"

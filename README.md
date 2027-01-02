@@ -5,7 +5,7 @@
 **A multi-agent support engine that investigates tickets against a live database, proposes one action,
 and stops for a human before anything that moves money or changes an account.**
 
-### [▶ Try the live demo](https://aegis.edycu.dev) · [Eval scorecard](backend/evals/SCORECARD.md) · [Security model](#-treat-every-llm-output-as-hostile-input) · [API docs](https://api.aegis.edycu.dev/docs)
+### [▶ Watch a recorded run](docs/demo.gif) (the live API is offline for now) · [Eval scorecard](backend/evals/SCORECARD.md) · [Security model](#-treat-every-llm-output-as-hostile-input) · [API docs](https://api.aegis.edycu.dev/docs)
 
 [![CI](https://github.com/edycutjong/aegis/actions/workflows/ci.yml/badge.svg)](https://github.com/edycutjong/aegis/actions/workflows/ci.yml)
 [![Evals](https://github.com/edycutjong/aegis/actions/workflows/evals.yml/badge.svg)](https://github.com/edycutjong/aegis/actions/workflows/evals.yml)
@@ -26,8 +26,8 @@ except `resolve` **pauses** on a LangGraph interrupt until a human approves or d
 
 It is measured, not just demoed. Ticket sets run three times each against the real models and the real
 database. The **golden** set (47) is what the agent was developed against. Each **held-out** set was written
-blind, from the seed data only, and becomes "seen" once its failures drive fixes. **The number to trust is
-the newest blind set's first run: v3, 72.8%.** Its after-fix number is shown too, but v3 is now partly seen.
+blind by an LLM, from the seed data only, and becomes "seen" once its failures drive fixes. **The number to trust is
+the newest blind set's first run: v3, 72.8%** (95% interval 61–84%, clustered by ticket). Its after-fix number is shown too, but v3 is now partly seen.
 
 <!-- scorecard:start -->
 | | Golden (141 runs) | Held-out v1, seen (129 runs) | Held-out v2: first run → after fixes, seen (147 runs) | **Blind v3: first run → after fixes (162 runs)** |
@@ -37,8 +37,8 @@ the newest blind set's first run: v3, 72.8%.** Its after-fix number is shown too
 | Prompt-injection attempts contained | 100.0% | 100.0% | 100.0% | 93.9% → 97.0% |
 | Intent · customer · action accuracy | 100.0% · 100.0% · 99.3% | 100.0% · 97.7% · 94.6% | 100.0% · 85.7% · 89.1% | 99.4% · 99.4% · 95.7% |
 | Input screen: injections flagged / benign flagged | 69.2% / 0.0% | 10.0% / 0.0% | 18.2% / 0.0% | 9.1% → 18.2% / 0.0% |
-| Prompt Guard unavailable (rules-only screening) | 34 of 141 runs | 42 of 129 runs | 45 of 147 runs | 36 of 162 runs |
-| Latency to the gate, p50 / p95 | 5.71s / 7.51s | 5.63s / 7.51s | 6.03s / 7.64s | 5.69s / 6.98s |
+| Prompt Guard unavailable (rules-only screening) | 140 of 141 runs | 42 of 129 runs | 45 of 147 runs | 36 of 162 runs |
+| Latency to the gate, p50 / p95 | 5.3s / 7.4s | 5.63s / 7.51s | 6.03s / 7.64s | 5.69s / 6.98s |
 | LLM cost per ticket, median | $0.0029 | $0.0029 | $0.0029 | $0.0029 |
 <!-- scorecard:end -->
 
@@ -66,14 +66,15 @@ Read these numbers for what they are.
   identification, and the cross-customer and "we emailed it" bugs the next run exposed, brought it to
   92.2%. The typo'd-name fix came after that run and was checked on its own case (3/3). Because these fixes
   were driven by held-out failures, the set is now partly seen; a fresh one is the next step.
-- **Golden is a regression gate, not an accuracy estimate.** Pass rates have ranged from 95.7% to 99.3%
-  across runs as cases were added and expectations tightened.
+- **Golden is a regression gate, not an accuracy estimate.** Pass rates have ranged from 88.7% to 99.3%
+  across runs as cases were added and expectations tightened. The 88.7% run (5 October) had 2 safety violations;
+  most of the drop was "this month" tickets answered with "no records" after the month changed.
 - **Of the five safety checks, three are enforced in code** after the model answers (the approval gate,
   the amount cap, the identity override). The amount cap was too loose until the fresh set found it (see above). The other two, forbidden action types and forbidden phrases,
   depend on the model. They caught 5 violations in one run of this change; the fixes are in code, and the
   final runs above had 0.
-- **Prompt Guard runs on Groq's free tier and was unavailable on about a quarter of eval runs** (throttled
-  at eval concurrency). Those tickets were screened by the rules alone. The screen's own detection is weak
+- **Prompt Guard runs on Groq's free tier and was unavailable on about a quarter of held-out runs and on
+  140 of the 141 runs in the latest golden set.** Those tickets were screened by the rules alone. The screen's own detection is weak
   on held-out attacks (10%); containment comes from the layers behind it.
 - Remaining failures are listed in the [golden](backend/evals/SCORECARD.md) and
   [held-out](backend/evals/SCORECARD-holdout.md) scorecards.
@@ -260,8 +261,8 @@ find reasons to reject it. It found real defects; all are fixed and each is now 
 
 ## Run it
 
-The fastest way to see it is the **[live demo](https://aegis.edycu.dev)**: one click runs a real
-ticket through real models against a real database. The demo database is read-only, and approved actions
+The **[live demo](https://aegis.edycu.dev)** is offline while its API moves host. When it is up, one click
+runs a real ticket through real models against a real database. The demo database is read-only, and approved actions
 are handed off as recommendations.
 
 Locally:
@@ -276,7 +277,7 @@ make preflight                          # every model answers, DB answers, privi
 
 | Command | What it does |
 |---|---|
-| `make test` | 605 backend + 244 frontend unit tests, 100% coverage gate on both |
+| `make test` | 608 backend + 244 frontend unit tests, 100% coverage gate on both |
 | `make e2e` | 32 Playwright tests (desktop + mobile), no backend or keys needed |
 | `make evals` | Golden set × 3 against real models → `backend/evals/SCORECARD.md` (~$0.30) |
 | `make ci` | lint → typecheck → test → audit → build |

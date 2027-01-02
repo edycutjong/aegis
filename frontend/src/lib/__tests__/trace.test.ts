@@ -26,7 +26,7 @@ describe("parseStep", () => {
         ["✓ [Resolution] Auto-approved: resolve is non-destructive", "auto", { type: "resolve" }, "ok"],
         ["✓ [Resolution] Human decision: approved", "decision", { decision: "approved" }, "ok"],
         ["✗ [Resolution] Human decision: denied — not enough evidence", "decision", { decision: "denied", reason: "not enough evidence" }, "fail"],
-        ["✓ [Resolution] Action executed: Refund recommended", "executed", { result: "Refund recommended" }, "ok"],
+        ["✓ [Resolution] Action handed off: Refund recommended", "executed", { result: "Refund recommended" }, "ok"],
         ["✓ [Resolution] Generated resolution summary", "summary", {}, "ok"],
         ["⏸ [Resolution] Waiting", "text", {}, "warn"],
         ["→ something else", "text", {}, "info"],
@@ -102,7 +102,7 @@ describe("derivePipeline", () => {
     });
 
     it("opens the gate and executes after approval", () => {
-        const log = [...SUSPEND_LOG, "✓ [Resolution] Human decision: approved", "✓ [Resolution] Action executed: done"];
+        const log = [...SUSPEND_LOG, "✓ [Resolution] Human decision: approved", "✓ [Resolution] Action handed off: done"];
         const p = derivePipeline(log, "completed");
         expect(p.Gate).toBe("done");
         expect(p.Execute).toBe("done");

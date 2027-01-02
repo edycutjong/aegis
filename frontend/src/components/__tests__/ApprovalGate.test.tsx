@@ -58,7 +58,7 @@ describe("ApprovalGate", () => {
     it("approves with the audit note", async () => {
         const { onApprove } = setup();
         await userEvent.type(screen.getByLabelText(/Note for the audit log/), "  checked invoice  ");
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect(onApprove).toHaveBeenCalledWith("checked invoice");
     });
 
@@ -83,7 +83,7 @@ describe("ApprovalGate", () => {
         const onDeny = vi.fn();
         const { rerender } = render(<ApprovalGate action={REFUND} onApprove={vi.fn()} onDeny={onDeny} isLoading pending="deny" />);
         expect(screen.getByRole("button", { name: /Denying/ })).toBeDisabled();
-        expect(screen.getByRole("button", { name: "Approve & execute" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Approve & hand off" })).toBeDisabled();
         expect(screen.queryByText(/Releasing/)).not.toBeInTheDocument();
         rerender(<ApprovalGate action={REFUND} onApprove={vi.fn()} onDeny={onDeny} isLoading pending="approve" />);
         expect(screen.getByRole("button", { name: /Releasing/ })).toBeInTheDocument();
@@ -92,7 +92,7 @@ describe("ApprovalGate", () => {
 
     it("locks the controls while a decision is in flight", () => {
         const { onDeny } = setup({}, true);
-        expect(screen.getByRole("button", { name: "Approve & execute" })).toBeDisabled();
+        expect(screen.getByRole("button", { name: "Approve & hand off" })).toBeDisabled();
         expect(screen.getByRole("button", { name: "Deny" })).toBeDisabled();
         fireEvent.keyDown(screen.getByRole("region"), { key: "Escape" });
         expect(onDeny).not.toHaveBeenCalled();

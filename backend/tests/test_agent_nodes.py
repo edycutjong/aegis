@@ -45,6 +45,11 @@ class TestShouldRetrySql:
         state = {"sql_error": "", "sql_retry_count": 0, "sql_result": []}
         assert should_retry_sql(state) == "generate_response"
 
+    def test_zero_records_with_a_ledger_proceeds(self):
+        """The ledger is evidence the model's own query may have filtered out."""
+        state = {"sql_error": "", "sql_retry_count": 0, "sql_result": [], "billing": [{"id": 1}]}
+        assert should_retry_sql(state) == "search_docs"
+
     def test_proceeds_when_error_is_none(self):
         state = {}
         assert should_retry_sql(state) == "generate_response"  # No data = 0 records
@@ -945,6 +950,30 @@ class TestGenerateResponseAsync:
 
         assert "0 results" in result["final_response"]
         assert "No records" in result["thought_log"][-1]
+
+    @pytest.mark.asyncio
+    async def test_approved_action_is_described_as_handed_off_not_done(self):
+        """Nothing is written on approval, so the reply must not say it was."""
+        mock_llm = AsyncMock()
+        mock_llm.ainvoke = AsyncMock(return_value=_mock_llm_response("Approved and passed to finance."))
+        state = _make_full_state("double charge")
+        state["proposed_action"] = {"type": "refund", "amount": 49, "description": "Refund $49"}
+        state["approval_status"] = "approved"
+        state["execution_result"] = "Refund of $49.00 recommended. Awaiting finance team processing."
+        state["sql_query"] = "SELECT 1"
+        state["sql_result"] = []
+        state["billing"] = [{"id": 1, "customer_id": 10, "amount": 49, "type": "charge", "status": "completed"}]
+        state["customer_found"] = True
+
+        with patch("app.agent.agents.resolver.get_model", return_value=mock_llm), \
+             patch("app.agent.agents.resolver.get_tracker") as mock_tracker:
+            mock_tracker.return_value.get_request.return_value = None
+            result = await generate_response(state)
+
+        prompt = mock_llm.ainvoke.call_args.args[0][1].content
+        assert "Approved and executed" not in prompt
+        assert "not been carried out" in prompt
+        assert result["final_response"] == "Approved and passed to finance."
 
 
 # ─────────────────────────────────────────────────────────────

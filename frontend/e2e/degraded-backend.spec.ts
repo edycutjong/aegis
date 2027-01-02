@@ -38,7 +38,7 @@ test.describe("backend unreachable", () => {
 
         // With every API call aborted, no approval modal and no executed-action
         // language may appear. A UI that shows success here would be lying.
-        await expect(page.getByText(/Action executed/i)).toHaveCount(0);
+        await expect(page.getByText(/Action handed off/i)).toHaveCount(0);
         await expect(page.getByText(/Refund processed/i)).toHaveCount(0);
         await expect(page.getByText(/Awaiting human approval/i)).toHaveCount(0);
     });

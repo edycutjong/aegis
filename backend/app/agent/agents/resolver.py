@@ -265,7 +265,8 @@ def _action_status(action: Mapping[str, object], approved: bool, denied_reason: 
         return ("Answered directly. Nothing was executed: do not say that anything was sent, emailed, "
                 "changed, processed or scheduled.")
     if approved:
-        return "Approved and executed"
+        return ("Approved by a manager and handed to the responsible team. It has not been carried out yet: "
+                "say it was approved and passed on, never that it was processed, issued, completed or applied.")
     return f"Denied by manager — {denied_reason}" if denied_reason else "Denied by manager"
 
 
@@ -637,7 +638,7 @@ async def execute_action(state: AgentState, config: RunnableConfig | None = None
         "execution_result": result,
         "active_agent": AGENT_NAME,
         "thought_log": state.get("thought_log", []) + [
-            f"✓ [{AGENT_NAME}] Action executed: {result}"
+            f"✓ [{AGENT_NAME}] Action handed off: {result}"
         ],
     }
 
@@ -671,7 +672,8 @@ async def generate_response(state: AgentState, config: RunnableConfig | None = N
     sql_result = state.get("sql_result", [])
     # Only when a query ran: an unidentified ticket skips SQL on purpose and
     # still needs a real answer.
-    if state.get("sql_query") and not state.get("sql_error") and len(sql_result) == 0 and state.get("customer_found") is True:
+    if state.get("sql_query") and not state.get("sql_error") and len(sql_result) == 0 \
+            and not state.get("billing") and state.get("customer_found") is True:
         return {
             "final_response": f"No matching billing or transaction records were found for {_customer_label(state)}. "
                               f"The database query returned 0 results. This could mean the reported issue doesn't have a matching record, "

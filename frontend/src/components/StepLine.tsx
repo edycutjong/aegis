@@ -126,7 +126,7 @@ function StepBody({ step }: { step: ParsedStep }) {
                 </>
             );
         case "executed":
-            return <>Released: {d.result}</>;
+            return <>Handed off: {d.result}</>;
         case "summary":
             return <>Wrote the reply to the customer</>;
         default:

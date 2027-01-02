@@ -122,7 +122,7 @@ describe("Dashboard", () => {
             thought_log: [
                 "✓ [Triage] Classified intent: billing (confidence: 99%)",
                 "✓ [Resolution] Human decision: approved — ok",
-                "✓ [Resolution] Action executed: Refund recommended",
+                "✓ [Resolution] Action handed off: Refund recommended",
             ],
             proposed_action: null,
             final_response: "Refund recommended.",
@@ -144,10 +144,10 @@ describe("Dashboard", () => {
         expect(document.querySelector(".app")).toHaveAttribute("data-held", "true");
 
         await userEvent.type(screen.getByLabelText(/Note for the audit log/), "ok");
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect(approveAction).toHaveBeenCalledWith("t1", true, "ok");
         expect((await screen.findAllByText("Refund recommended.")).length).toBeGreaterThan(0);
-        expect(screen.getByText(/Released: Refund recommended/)).toBeInTheDocument();
+        expect(screen.getByText(/Handed off: Refund recommended/)).toBeInTheDocument();
         expect(screen.getByText("Resolved")).toBeInTheDocument();
         expect(screen.getByText("3 rows")).toBeInTheDocument();
         // The receipt comes from the tracker's record of this thread.
@@ -172,7 +172,7 @@ describe("Dashboard", () => {
         render(<Dashboard />);
         await startRun();
         act(() => cb.onApproval(ACTION));
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect((await screen.findAllByText("Action released.")).length).toBeGreaterThan(0);
         expect(screen.getAllByRole("listitem").some((li) => /You approved the action(\+[0-9.]+s)?$/.test(li.textContent ?? ""))).toBe(true);
     });
@@ -184,7 +184,7 @@ describe("Dashboard", () => {
         await startRun();
         act(() => cb.onSql([{ query: "SELECT 1", error: null, rows: 9 }]));
         act(() => cb.onApproval(ACTION));
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect((await screen.findAllByText("ok")).length).toBeGreaterThan(0);
         expect(screen.getByText("9 rows")).toBeInTheDocument();
     });
@@ -264,9 +264,9 @@ describe("Dashboard", () => {
         render(<Dashboard />);
         await startRun();
         act(() => cb.onApproval(ACTION));
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect(await screen.findByText("resume failed")).toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Approve & execute" })).toBeEnabled();
+        expect(screen.getByRole("button", { name: "Approve & hand off" })).toBeEnabled();
     });
 
     it("shows the reply when the run completes without a gate, and records it in history", async () => {
