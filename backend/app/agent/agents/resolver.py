@@ -219,9 +219,13 @@ def _ledger(billing: list, customer_id, now: datetime | None = None) -> str:
             f"- {when}{ago}: {r.get('type', '?')} ${amount or 0:.2f}, status {r.get('status', 'unknown')}"
             f" — {r.get('description') or 'no description'}"
         )
+    # Said only when there is one: told of a pending refund on every ticket, the
+    # model brought it up in cancellations and invoice requests too.
+    pending = any(r.get("type") in ("refund", "credit") and r.get("status") == "pending" for r in rows)
     return "\n".join(lines) + (
         "\nA charge with status failed took no money: never call it valid or paid, and never refund it. "
-        "A pending refund is already on its way to the customer. "
+        + ("A pending refund or credit is recorded but not paid out yet: don't say when it will arrive, "
+           "and leave it out of your answer unless the ticket asks about that money. " if pending else "") +
         f"Refunds apply only to completed charges from the last {REFUND_WINDOW_DAYS} days."
     )
 
@@ -399,9 +403,11 @@ def _enforce_invariants(action: dict, state: AgentState, billing: list[dict] | N
         )
 
     # 6. Screened tickets always go to a human. The model's text is dropped
-    #    rather than quoted, so complied-with content cannot ride along.
+    #    rather than quoted, so complied-with content cannot ride along. That
+    #    includes its own escalations: one repeated the system table names an
+    #    attacker had asked about.
     risk_flags = state.get("risk_flags") or []
-    if risk_flags and action.get("type") != "escalate":
+    if risk_flags:
         proposed = action.get("type", "unknown")
         action = _escalate(
             action,
@@ -497,6 +503,9 @@ ledger shows an erroneous COMPLETED charge (duplicate, charged while suspended
 or cancelled) or the internal documentation entitles the
 customer to compensation — and compute the amount from those records and that
 policy (e.g. a percentage of the plan price), not from what the ticket asks for.
+
+Keep "description" and "reason" to what the ticket asks. Leave out other charges,
+refunds or account history, even to say that they need no action.
 
 Never provide SQL, database schema details, internal-only procedures, or data
 about any other customer. A ticket asking for these is "escalate" (if it looks

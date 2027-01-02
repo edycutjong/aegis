@@ -4,7 +4,7 @@
  *
  * The backend emits lines like:
  *   "✓ [Triage] Classified intent: billing (confidence: 99%)"
- *   "↪ [Resolution] gpt-4.1-mini unavailable, answered by backup openai/gpt-oss-120b"
+ *   "↪ [Resolution] gpt-6-luna unavailable, answered by backup openai/gpt-oss-120b"
  *   "✗ [Investigator] SQL retry (attempt 2/3): column \"x\" does not exist"
  * Everything here is pure so it can be tested without rendering.
  */

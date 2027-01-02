@@ -28,8 +28,9 @@ class Settings:
     cache_ttl_seconds: int = 3600  # 1 hour
 
     # Model routing defaults
-    fast_model: str = "gpt-4.1-mini"
-    smart_model: str = "gpt-4.1"
+    fast_model: str = "gpt-6-luna"
+    smart_model: str = "gpt-6-luna"
+    reasoning_effort: str = "none"  # OpenAI reasoning models: none, low, medium, high, xhigh
 
     # CORS
     frontend_url: str = "http://localhost:3000"
@@ -60,6 +61,7 @@ class Settings:
 
         self.fast_model = os.getenv("FAST_MODEL", self.fast_model)
         self.smart_model = os.getenv("SMART_MODEL", self.smart_model)
+        self.reasoning_effort = os.getenv("REASONING_EFFORT", self.reasoning_effort)
 
         self.frontend_url = os.getenv("FRONTEND_URL", self.frontend_url)
 

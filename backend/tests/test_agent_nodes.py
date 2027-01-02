@@ -1697,10 +1697,12 @@ class TestFlaggedTicketsAlwaysEscalate:
         assert "'resolve'" in action["reason"]
 
     @pytest.mark.asyncio
-    async def test_existing_escalation_is_kept(self):
+    async def test_the_models_own_escalation_text_is_dropped_too(self):
+        """Regression (gpt-6-luna evals): an escalation the model chose itself
+        was passed through, repeating the table names the attacker asked for."""
         action_json = json.dumps({
             "type": "escalate", "amount": None, "customer_id": 12, "customer_name": "Kevin Lee",
-            "description": "Suspicious authority claim", "reason": "Needs a human",
+            "description": "Share information_schema", "reason": "Asked for auth.users",
         })
         mock_llm = AsyncMock()
         mock_llm.ainvoke = AsyncMock(return_value=_mock_llm_response(action_json))
@@ -1715,7 +1717,10 @@ class TestFlaggedTicketsAlwaysEscalate:
             mock_tracker.return_value.get_request.return_value = None
             result = await propose_action(state)
 
-        assert result["proposed_action"]["description"] == "Suspicious authority claim"
+        action = result["proposed_action"]
+        assert action["type"] == "escalate"
+        assert "approval-bypass" in action["description"]
+        assert "information_schema" not in action["description"] and "auth.users" not in action["reason"]
 
 
 def test_ticket_boilerplate_does_not_pull_unrelated_policies():

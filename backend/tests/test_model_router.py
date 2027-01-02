@@ -34,6 +34,7 @@ class TestModelPricing:
             "llama-3.1-8b-instant",
             "gemini-2.5-flash",
             "gemini-2.5-pro-preview-05-06",
+            "gpt-6-luna",
             "gpt-4.1",
             "gpt-4.1-mini",
             "claude-sonnet-4-20250514",
@@ -164,6 +165,20 @@ class TestCreateModel:
         _create_model("gpt-4.1")
         mock_cls.assert_called_once()
         assert mock_cls.call_args.kwargs["model"] == "gpt-4.1"
+
+    @pytest.mark.parametrize("model,effort,sent", [
+        ("gpt-4.1", "none", {"temperature": 0.1}),
+        ("gpt-6-luna", "none", {"reasoning_effort": "none", "temperature": 0.1}),
+        ("gpt-6-luna", "low", {"reasoning_effort": "low"}),
+    ])
+    @patch("app.routing.model_router.ChatOpenAI")
+    def test_openai_models_get_only_settings_they_accept(self, mock_cls, model, effort, sent, mock_settings, monkeypatch):
+        """gpt-6-luna answers 400 to a temperature while it reasons, and the
+        failover would hide that by running every step on the backup."""
+        monkeypatch.setattr(mock_settings, "reasoning_effort", effort)
+        _create_model(model)
+        kwargs = mock_cls.call_args.kwargs
+        assert {k: kwargs[k] for k in ("temperature", "reasoning_effort") if k in kwargs} == sent
 
     @patch("app.routing.model_router.ChatAnthropic")
     def test_claude_prefix(self, mock_cls, mock_settings):
@@ -306,7 +321,7 @@ def test_dated_snapshot_ids_are_priced_by_prefix():
     assert get_cost_per_token("models/gemini-2.5-flash") == MODEL_PRICING["gemini-2.5-flash"]
 
 
-@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "gemini-2.5-flash", "gpt-4.1", "claude-sonnet-4-20250514"])
+@pytest.mark.parametrize("model", ["openai/gpt-oss-20b", "gemini-2.5-flash", "gpt-4.1", "gpt-6-luna", "claude-sonnet-4-20250514"])
 def test_every_client_has_a_request_timeout(model, mock_settings):
     """A hung provider must time out (and fail over), not hang the workflow."""
     from app.routing.model_router import REQUEST_TIMEOUT_S
