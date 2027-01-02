@@ -223,7 +223,7 @@ class TestGetTracker:
 
 
 class TestInFlightSpend:
-    """Regression (external audit): runs parked at the approval gate had
+    """Regression (AI audit): runs parked at the approval gate had
     already paid for their model calls but were missing from spend, so the
     dashboard showed "Runs 0 · $0.000" after ten tickets."""
 

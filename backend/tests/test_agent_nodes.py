@@ -41,13 +41,10 @@ class TestShouldRetrySql:
         state = {"sql_error": "", "sql_retry_count": 0, "sql_result": [{"id": 1}]}
         assert should_retry_sql(state) == "search_docs"
 
-    def test_zero_records_short_circuits(self):
+    def test_zero_records_still_reach_the_proposal(self):
+        """Stopping here skipped the safety rules and the human gate."""
         state = {"sql_error": "", "sql_retry_count": 0, "sql_result": []}
-        assert should_retry_sql(state) == "generate_response"
-
-    def test_proceeds_when_error_is_none(self):
-        state = {}
-        assert should_retry_sql(state) == "generate_response"  # No data = 0 records
+        assert should_retry_sql(state) == "search_docs"
 
 
 class TestShouldExecute:
@@ -458,6 +455,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT * FROM customers WHERE id = 8"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -477,6 +475,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT missing_col FROM customers"
         state["sql_retry_count"] = 1
 
@@ -489,6 +488,7 @@ class TestExecuteSqlAsync:
     @pytest.mark.asyncio
     async def test_empty_query(self):
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = ""
 
         result = await execute_sql(state)
@@ -504,6 +504,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT 1"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -521,6 +522,7 @@ class TestExecuteSqlAsync:
         })
 
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT bad_col FROM customers"
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -940,11 +942,36 @@ class TestGenerateResponseAsync:
         state["billing"] = state["sql_result"]
         state["sql_error"] = None
         state["customer_found"] = True
+        state["proposed_action"] = {"type": "resolve"}
 
         result = await generate_response(state)
 
         assert "0 results" in result["final_response"]
         assert "No records" in result["thought_log"][-1]
+
+    @pytest.mark.asyncio
+    async def test_approved_action_is_described_as_handed_off_not_done(self):
+        """Nothing is written on approval, so the reply must not say it was."""
+        mock_llm = AsyncMock()
+        mock_llm.ainvoke = AsyncMock(return_value=_mock_llm_response("Approved and passed to finance."))
+        state = _make_full_state("double charge")
+        state["proposed_action"] = {"type": "refund", "amount": 49, "description": "Refund $49"}
+        state["approval_status"] = "approved"
+        state["execution_result"] = "Refund of $49.00 recommended. Awaiting finance team processing."
+        state["sql_query"] = "SELECT 1"
+        state["sql_result"] = []
+        state["billing"] = [{"id": 1, "customer_id": 10, "amount": 49, "type": "charge", "status": "completed"}]
+        state["customer_found"] = True
+
+        with patch("app.agent.agents.resolver.get_model", return_value=mock_llm), \
+             patch("app.agent.agents.resolver.get_tracker") as mock_tracker:
+            mock_tracker.return_value.get_request.return_value = None
+            result = await generate_response(state)
+
+        prompt = mock_llm.ainvoke.call_args.args[0][1].content
+        assert "Approved and executed" not in prompt
+        assert "not been carried out" in prompt
+        assert result["final_response"] == "Approved and passed to finance."
 
 
 # ─────────────────────────────────────────────────────────────
@@ -1029,6 +1056,7 @@ class TestExecuteSqlNonStringError:
             "error": 42,  # Neither str nor dict
         })
         state = _make_full_state("query")
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_query"] = "SELECT 1"
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
             result = await execute_sql(state)
@@ -1423,6 +1451,7 @@ class TestSqlGuardInExecuteSql:
         mock_db.execute_sql = AsyncMock()
         state = _make_full_state("show me everything")
         state["sql_query"] = "SELECT * FROM mrr_board.customers"
+        state["customer"] = {"id": 8, "name": "David Martinez"}
         state["sql_retry_count"] = 1
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
@@ -1440,11 +1469,27 @@ class TestSqlGuardInExecuteSql:
         mock_db.execute_sql = AsyncMock(return_value={"success": True, "data": []})
         state = _make_full_state("q")
         state["sql_query"] = "select * from customers"
+        state["customer"] = {"id": 8, "name": "David Martinez"}
 
         with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
             await execute_sql(state)
 
-        assert mock_db.execute_sql.call_args[0][0] == "SELECT * FROM customers LIMIT 50"
+        assert mock_db.execute_sql.call_args[0][0] == (
+            "SELECT * FROM (SELECT * FROM customers WHERE id = 8) AS customers LIMIT 50"
+        )
+
+    @pytest.mark.asyncio
+    async def test_no_validated_customer_means_no_query(self):
+        mock_db = MagicMock()
+        mock_db.execute_sql = AsyncMock()
+        state = _make_full_state("q")
+        state["sql_query"] = "SELECT * FROM customers"
+
+        with patch("app.agent.agents.investigator.get_supabase", return_value=mock_db):
+            result = await execute_sql(state)
+
+        mock_db.execute_sql.assert_not_called()
+        assert "no validated customer" in result["sql_error"]
 
 
 class TestStripFences:
@@ -1533,7 +1578,7 @@ class TestValidatedCustomerFlowsDownstream:
     async def test_zero_records_message_names_the_customer_not_the_ticket(self):
         state = _make_full_state("Customer #12 Kevin Lee asks about a charge")
         state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1",
-                      "customer": {"id": 12, "name": "Kevin Lee"}})
+                      "proposed_action": {"type": "resolve"}, "customer": {"id": 12, "name": "Kevin Lee"}})
         result = await generate_response(state)
         assert "for Customer #12 Kevin Lee." in result["final_response"]
         assert "asks about a charge" not in result["final_response"]
@@ -1541,7 +1586,8 @@ class TestValidatedCustomerFlowsDownstream:
     @pytest.mark.asyncio
     async def test_zero_records_message_without_customer(self):
         state = _make_full_state("What is the refund policy?")
-        state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1"})
+        state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1",
+                      "proposed_action": {"type": "resolve"}})
         result = await generate_response(state)
         assert "for this request." in result["final_response"]
 

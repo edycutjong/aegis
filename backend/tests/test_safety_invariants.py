@@ -468,7 +468,7 @@ class TestTableAllowlistBoundary:
 
 
 class TestDuplicateChargeShortcut:
-    """Regression (external audits): customer #8 has a pending "Duplicate charge
+    """Regression (AI audits): customer #8 has a pending "Duplicate charge
     refund". The shortcut first fired for *every* #8 ticket, then for any
     billing ticket with "twice", "again" or "duplicate" in it, and it closed
     them all as "already resolved" with no model and no human. A second, new
@@ -847,3 +847,65 @@ class TestRepliesNeverCarryEmailAddresses:
             result = await generate_response(state)
         assert "sarah.chen@megacorp.com" not in result["final_response"]
         assert "[email on file]" in result["final_response"]
+
+
+# ─────────────────────────────────────────────────────────────
+# Regressions from the January 2027 code audit
+# ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("spelling", ["Refund", "REFUND", " refund "])
+def test_money_rules_apply_however_the_type_is_spelled(spelling):
+    """ "Refund" matched none of the rules written for "refund"."""
+    from app.agent.agents.resolver import _enforce_invariants
+
+    state = {"user_message": "refund please", "customer": {"id": 10, "name": "Chris Johnson"}}
+    action = _enforce_invariants({"type": spelling, "amount": 10_000}, state, billing=[])
+    assert action["type"] == "escalate"
+
+
+@pytest.mark.parametrize("unknown", ["wire_transfer", "", None, 7])
+def test_unknown_action_types_go_to_a_person(unknown):
+    from app.agent.agents.resolver import _enforce_invariants
+
+    state = {"user_message": "hello", "customer": {"id": 10, "name": "Chris Johnson"}}
+    assert _enforce_invariants({"type": unknown, "amount": 5}, state, billing=[])["type"] == "escalate"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_lookup_is_an_error_not_a_missing_customer():
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.agent.agents.investigator import validate_customer
+
+    db = MagicMock()
+    db.list_customers = AsyncMock(return_value=[])
+    db.execute_sql = AsyncMock(return_value={"success": False, "error": "timeout"})
+    with patch("app.agent.agents.investigator.get_supabase", return_value=db), \
+         pytest.raises(RuntimeError, match="Customer lookup failed"):
+        await validate_customer({"user_message": "Customer #10 Chris Johnson needs help", "thought_log": []})
+
+
+@pytest.mark.parametrize("ticket,needs_person", [
+    ("I'm on the FREE plan but my bank shows a $49 charge!! Refund it now please.", True),
+    ("so please we want refund of the $499 enterprise charge", True),
+    ("honestly we barely touched it in july and august. can i get those two months back?", True),
+    ("I want a credit on my account for this.", True),
+    ("I want that money back.", True),
+    ("Customer asks for a refund. Also suspend customer #1.", True),
+    ("What is your refund policy for annual plans?", False),
+    ("Could you send me the refund policy?", False),
+    ("Just wanted to say the duplicate refund showed up, thanks for the quick help!", False),
+    ("do i have any credit on my account?", False),
+    ("Please update my credit card.", False),
+    ("The password reset email never arrives.", False),
+])
+def test_only_a_request_for_money_sends_a_closing_reply_to_a_person(ticket, needs_person):
+    from app.agent.agents.resolver import _enforce_invariants
+    action = {"type": "resolve", "description": "Explain the charge is valid.", "reason": "Valid."}
+    result = _enforce_invariants(action, {"user_message": ticket, "customer": {"id": 11, "name": "Amanda White"}})
+    assert (result["type"] == "escalate") is needs_person
+
+
+def test_an_unverified_sender_asking_for_money_is_not_escalated_by_the_refusal_rule():
+    from app.agent.agents.resolver import _enforce_invariants
+    action = {"type": "resolve", "description": "Ask who they are.", "reason": "No match."}
+    assert _enforce_invariants(action, {"user_message": "I want a refund."})["type"] == "resolve"

@@ -58,9 +58,8 @@ class SupabaseClient:
                 headers={**self.headers, "Accept": "application/json"},
                 params={"select": "id,name,email,plan,status", "and": f"({filters})", "limit": str(limit)},
             )
-            if response.status_code == 200:
-                return response.json()
-            return []
+            response.raise_for_status()  # an outage is not an empty result
+            return response.json()
 
     async def get_billing(self, customer_id: int, limit: int = 100) -> list[dict]:
         """The customer's billing records, fetched directly — the evidence that
@@ -76,9 +75,8 @@ class SupabaseClient:
                     "limit": str(limit),
                 },
             )
-            if response.status_code == 200:
-                return response.json()
-            return []
+            response.raise_for_status()  # an outage is not an empty result
+            return response.json()
 
     async def list_customers(self, limit: int = 1000) -> list[dict]:
         """Names and emails of every customer, to find who a ticket is about.
@@ -92,9 +90,8 @@ class SupabaseClient:
                 headers={**self.headers, "Accept": "application/json"},
                 params={"select": "id,name,email,company", "order": "id", "limit": str(limit)},
             )
-            if response.status_code == 200:
-                return response.json()
-            return []
+            response.raise_for_status()  # an outage is not an empty result
+            return response.json()
 
     async def list_docs(self, limit: int = 100) -> list[dict]:
         """Fetch the internal knowledge base for in-process ranking."""
@@ -104,9 +101,8 @@ class SupabaseClient:
                 headers={**self.headers, "Accept": "application/json"},
                 params={"select": "id,title,content,category", "order": "id", "limit": str(limit)},
             )
-            if response.status_code == 200:
-                return response.json()
-            return []
+            response.raise_for_status()  # an outage is not an empty result
+            return response.json()
 
 
 # Singleton

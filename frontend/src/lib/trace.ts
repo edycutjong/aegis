@@ -77,7 +77,7 @@ const PATTERNS: Array<[StepKind, RegExp, string[]]> = [
     ["proposal", /^Proposed action: (\w+) — (.*)$/, ["type", "description"]],
     ["auto", /^Auto-approved: (\w+)/, ["type"]],
     ["decision", /^Human decision: (approved|denied)(?: — (.*))?$/, ["decision", "reason"]],
-    ["executed", /^Action executed: (.*)$/, ["result"]],
+    ["executed", /^Action handed off: (.*)$/, ["result"]],
     ["summary", /^Generated resolution summary/, []],
 ];
 

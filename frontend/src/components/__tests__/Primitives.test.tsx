@@ -84,7 +84,7 @@ describe("StepLine", () => {
         ["✓ [Resolution] Human decision: approved", /You approved the action$/],
         ["✗ [Resolution] Human decision: denied — no", /You denied.*no/],
         ["✗ [Resolution] Human decision: denied", /You denied the action$/],
-        ["✓ [Resolution] Action executed: Refund recommended", /Released: Refund recommended/],
+        ["✓ [Resolution] Action handed off: Refund recommended", /Handed off: Refund recommended/],
         ["✓ [Resolution] Generated resolution summary", /reply to the customer/],
         ["→ custom", /custom/],
         ["✓ [Triage] Input screen clean (prompt-guard 0.000)", /clean.*prompt-guard 0\.000/],

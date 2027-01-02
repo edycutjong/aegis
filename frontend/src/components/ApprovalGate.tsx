@@ -135,7 +135,7 @@ export default function ApprovalGate({ action, onApprove, onDeny, isLoading, pen
                     </button>
                     <button type="button" className="btn btn-release" onClick={() => onApprove(note.trim())} disabled={isLoading}>
                         {isLoading && pending === "approve" ? <LoaderCircle size={15} className="animate-spin" aria-hidden={true} /> : null}
-                        {isLoading && pending === "approve" ? "Releasing…" : "Approve & execute"}
+                        {isLoading && pending === "approve" ? "Releasing…" : "Approve & hand off"}
                     </button>
                 </div>
                 <p className="text-[12px] text-3 mt-3">

@@ -96,7 +96,7 @@ describe("RunPanel", () => {
         });
         render(<RunPanel {...p} />);
         expect(screen.getByText("Awaiting you")).toBeInTheDocument();
-        await userEvent.click(screen.getByRole("button", { name: "Approve & execute" }));
+        await userEvent.click(screen.getByRole("button", { name: "Approve & hand off" }));
         expect(p.onApprove).toHaveBeenCalledWith("");
     });
 

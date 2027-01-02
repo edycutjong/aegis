@@ -18,7 +18,7 @@ from langsmith import traceable
 from app.agent.state import AgentState
 from app.routing.model_router import failover_note, get_model, resolved_model_name
 from app.db.supabase import get_supabase
-from app.db.sql_guard import check_sql
+from app.db.sql_guard import GuardResult, check_sql
 from app.observability.tracker import get_tracker
 
 
@@ -271,7 +271,10 @@ async def _validate_identity(state: AgentState, roster: list[dict]) -> dict:
         result = await db.execute_sql(
             f"SELECT id, name, email, plan, status FROM customers WHERE id = {customer_id} LIMIT 1"
         )
-        id_found = result["success"] and result.get("data") and len(result["data"]) > 0
+        if not result["success"]:
+            # An outage must not tell a real customer that they don't exist.
+            raise RuntimeError(f"Customer lookup failed: {result.get('error', 'unknown error')}")
+        id_found = bool(result.get("data"))
 
         if id_found:
             customer = result["data"][0]
@@ -485,7 +488,9 @@ Rules:
 - Write SELECT queries ONLY. Never INSERT, UPDATE, DELETE, or DROP.
 - Always LIMIT results to 20 rows max.
 - Use JOINs to get full context when investigating a user.
-- If a customer ID is mentioned, query their full profile + billing + tickets.
+- Query the validated customer's profile, billing and tickets. You can only see that one customer's rows.
+- With GROUP BY, list every selected column that isn't aggregated.
+- If you use WITH, put it at the very start and don't reuse a table's name.
 {error_context}
 
 Respond with ONLY the SQL query, no explanation, no markdown fences."""),
@@ -546,7 +551,13 @@ async def execute_sql(state: AgentState, config: RunnableConfig | None = None) -
 
     # Guard first: a rejection is fed back to write_sql as the error, so the
     # self-healing loop can repair the query instead of the DB ever seeing it.
-    guard = check_sql(sql)
+    # It also limits the query to the validated customer's rows, whatever the
+    # model wrote. No validated customer, no query.
+    customer_id = (state.get("customer") or {}).get("id")
+    guard = (
+        GuardResult(ok=False, reason="no validated customer") if customer_id is None
+        else check_sql(sql, customer_id)
+    )
     if not guard.ok:
         return {
             "sql_result": [],
@@ -598,13 +609,12 @@ async def execute_sql(state: AgentState, config: RunnableConfig | None = None) -
 
 
 def should_retry_sql(state: AgentState) -> str:
-    """Conditional edge: retry SQL, short-circuit on 0 records, or proceed."""
+    """Conditional edge: retry a failed query, or proceed to the proposal."""
     if state.get("sql_error") and state.get("sql_retry_count", 0) < 3:
         return "write_sql"  # Self-healing loop
 
-    # If SQL succeeded but returned 0 records, short-circuit
-    records = state.get("sql_result", [])
-    if not state.get("sql_error") and len(records) == 0:
-        return "generate_response"  # No data found
-
+    # An empty result is evidence, not an exit. The model's query may have
+    # filtered the rows out ("this month" just after the month changes), and a
+    # ticket that skipped the proposal step also skipped the safety rules and
+    # the human gate, flagged tickets included.
     return "search_docs"
