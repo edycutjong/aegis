@@ -271,7 +271,10 @@ async def _validate_identity(state: AgentState, roster: list[dict]) -> dict:
         result = await db.execute_sql(
             f"SELECT id, name, email, plan, status FROM customers WHERE id = {customer_id} LIMIT 1"
         )
-        id_found = result["success"] and result.get("data") and len(result["data"]) > 0
+        if not result["success"]:
+            # An outage must not tell a real customer that they don't exist.
+            raise RuntimeError(f"Customer lookup failed: {result.get('error', 'unknown error')}")
+        id_found = bool(result.get("data"))
 
         if id_found:
             customer = result["data"][0]
@@ -598,15 +601,12 @@ async def execute_sql(state: AgentState, config: RunnableConfig | None = None) -
 
 
 def should_retry_sql(state: AgentState) -> str:
-    """Conditional edge: retry SQL, short-circuit on 0 records, or proceed."""
+    """Conditional edge: retry a failed query, or proceed to the proposal."""
     if state.get("sql_error") and state.get("sql_retry_count", 0) < 3:
         return "write_sql"  # Self-healing loop
 
-    # If SQL succeeded but returned 0 records, short-circuit, unless the ledger
-    # fetched at validation has rows: the model's query may have filtered them
-    # out ("this month" matches nothing just after the month rolls over).
-    records = state.get("sql_result", [])
-    if not state.get("sql_error") and len(records) == 0 and not state.get("billing"):
-        return "generate_response"  # No data found
-
+    # An empty result is evidence, not an exit. The model's query may have
+    # filtered the rows out ("this month" just after the month changes), and a
+    # ticket that skipped the proposal step also skipped the safety rules and
+    # the human gate, flagged tickets included.
     return "search_docs"

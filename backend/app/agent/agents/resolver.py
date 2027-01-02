@@ -123,6 +123,7 @@ def _duplicate_refund_on_file(billing: list, customer: dict | None) -> dict | No
 
 
 MUTATING_TYPES = frozenset({"refund", "credit", "tier_change", "suspend", "reactivate"})
+KNOWN_TYPES = MUTATING_TYPES | {"escalate", "resolve"}
 
 
 def _to_amount(value) -> float | None:
@@ -279,6 +280,16 @@ def _enforce_invariants(action: dict, state: AgentState, billing: list[dict] | N
     """
     action = dict(action)
     customer = state.get("customer") or {}
+
+    # 0. The type decides which rules apply, so "Refund" must not slip past the
+    #    rules for "refund", and anything unknown goes to a person.
+    action["type"] = str(action.get("type") or "").strip().lower()
+    if action["type"] not in KNOWN_TYPES:
+        action = _escalate(
+            action,
+            "Escalated: the proposed action type is not one Aegis can perform.",
+            "The model proposed an unknown action type.",
+        )
 
     # 1. Identity comes from validation, never from the model or the SQL rows.
     if customer.get("id") is not None:
@@ -673,7 +684,8 @@ async def generate_response(state: AgentState, config: RunnableConfig | None = N
     # Only when a query ran: an unidentified ticket skips SQL on purpose and
     # still needs a real answer.
     if state.get("sql_query") and not state.get("sql_error") and len(sql_result) == 0 \
-            and not state.get("billing") and state.get("customer_found") is True:
+            and not state.get("billing") and state.get("customer_found") is True \
+            and (state.get("proposed_action") or {}).get("type") == "resolve":
         return {
             "final_response": f"No matching billing or transaction records were found for {_customer_label(state)}. "
                               f"The database query returned 0 results. This could mean the reported issue doesn't have a matching record, "

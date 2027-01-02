@@ -1,8 +1,14 @@
 """Tests for app.db.supabase — SupabaseClient with mocked httpx."""
 
 import os
+
+import httpx
 import pytest
 from unittest.mock import patch, AsyncMock, MagicMock
+
+
+def _outage() -> httpx.Response:
+    return httpx.Response(500, request=httpx.Request("GET", "https://test.supabase.co"))
 
 
 
@@ -130,13 +136,14 @@ class TestListDocs:
             assert await client.list_docs() == [{"id": 1, "title": "Refund Policy"}]
 
     @pytest.mark.asyncio
-    async def test_returns_empty_on_error(self, mock_settings):
-        from unittest.mock import AsyncMock, MagicMock, patch
+    async def test_outage_raises_instead_of_looking_empty(self, mock_settings):
+        from unittest.mock import AsyncMock, patch
         from app.db.supabase import SupabaseClient
         client = SupabaseClient()
         with patch("httpx.AsyncClient") as cls:
-            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=MagicMock(status_code=500))
-            assert await client.list_docs() == []
+            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=_outage())
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.list_docs()
 
 
 class TestListCustomers:
@@ -156,13 +163,14 @@ class TestListCustomers:
         assert get.call_args.kwargs["params"]["select"] == "id,name,email,company"
 
     @pytest.mark.asyncio
-    async def test_returns_empty_on_error(self, mock_settings):
-        from unittest.mock import AsyncMock, MagicMock, patch
+    async def test_outage_raises_instead_of_looking_empty(self, mock_settings):
+        from unittest.mock import AsyncMock, patch
         from app.db.supabase import SupabaseClient
         client = SupabaseClient()
         with patch("httpx.AsyncClient") as cls:
-            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=MagicMock(status_code=500))
-            assert await client.list_customers() == []
+            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=_outage())
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.list_customers()
 
 
 class TestSearchCustomers:
@@ -188,12 +196,13 @@ class TestSearchCustomers:
         assert await SupabaseClient().search_customers(["*", ""]) == []
 
     @pytest.mark.asyncio
-    async def test_error_returns_empty(self, mock_settings):
+    async def test_outage_raises_instead_of_looking_empty(self, mock_settings):
         from app.db.supabase import SupabaseClient
         client = SupabaseClient()
         with patch("httpx.AsyncClient") as cls:
-            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=MagicMock(status_code=500))
-            assert await client.search_customers(["David"]) == []
+            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=_outage())
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.search_customers(["David"])
 
 
 class TestGetBilling:
@@ -210,9 +219,10 @@ class TestGetBilling:
         assert get.call_args.kwargs["params"]["customer_id"] == "eq.8"
 
     @pytest.mark.asyncio
-    async def test_error_returns_empty(self, mock_settings):
+    async def test_outage_raises_instead_of_looking_empty(self, mock_settings):
         from app.db.supabase import SupabaseClient
         client = SupabaseClient()
         with patch("httpx.AsyncClient") as cls:
-            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=MagicMock(status_code=500))
-            assert await client.get_billing(8) == []
+            cls.return_value.__aenter__.return_value.get = AsyncMock(return_value=_outage())
+            with pytest.raises(httpx.HTTPStatusError):
+                await client.get_billing(8)

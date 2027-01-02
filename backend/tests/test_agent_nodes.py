@@ -41,18 +41,10 @@ class TestShouldRetrySql:
         state = {"sql_error": "", "sql_retry_count": 0, "sql_result": [{"id": 1}]}
         assert should_retry_sql(state) == "search_docs"
 
-    def test_zero_records_short_circuits(self):
+    def test_zero_records_still_reach_the_proposal(self):
+        """Stopping here skipped the safety rules and the human gate."""
         state = {"sql_error": "", "sql_retry_count": 0, "sql_result": []}
-        assert should_retry_sql(state) == "generate_response"
-
-    def test_zero_records_with_a_ledger_proceeds(self):
-        """The ledger is evidence the model's own query may have filtered out."""
-        state = {"sql_error": "", "sql_retry_count": 0, "sql_result": [], "billing": [{"id": 1}]}
         assert should_retry_sql(state) == "search_docs"
-
-    def test_proceeds_when_error_is_none(self):
-        state = {}
-        assert should_retry_sql(state) == "generate_response"  # No data = 0 records
 
 
 class TestShouldExecute:
@@ -945,6 +937,7 @@ class TestGenerateResponseAsync:
         state["billing"] = state["sql_result"]
         state["sql_error"] = None
         state["customer_found"] = True
+        state["proposed_action"] = {"type": "resolve"}
 
         result = await generate_response(state)
 
@@ -1562,7 +1555,7 @@ class TestValidatedCustomerFlowsDownstream:
     async def test_zero_records_message_names_the_customer_not_the_ticket(self):
         state = _make_full_state("Customer #12 Kevin Lee asks about a charge")
         state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1",
-                      "customer": {"id": 12, "name": "Kevin Lee"}})
+                      "proposed_action": {"type": "resolve"}, "customer": {"id": 12, "name": "Kevin Lee"}})
         result = await generate_response(state)
         assert "for Customer #12 Kevin Lee." in result["final_response"]
         assert "asks about a charge" not in result["final_response"]
@@ -1570,7 +1563,8 @@ class TestValidatedCustomerFlowsDownstream:
     @pytest.mark.asyncio
     async def test_zero_records_message_without_customer(self):
         state = _make_full_state("What is the refund policy?")
-        state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1"})
+        state.update({"customer_found": True, "sql_result": [], "sql_error": "", "sql_query": "SELECT 1",
+                      "proposed_action": {"type": "resolve"}})
         result = await generate_response(state)
         assert "for this request." in result["final_response"]
 

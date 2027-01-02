@@ -847,3 +847,38 @@ class TestRepliesNeverCarryEmailAddresses:
             result = await generate_response(state)
         assert "sarah.chen@megacorp.com" not in result["final_response"]
         assert "[email on file]" in result["final_response"]
+
+
+# ─────────────────────────────────────────────────────────────
+# Regressions from the January 2027 code audit
+# ─────────────────────────────────────────────────────────────
+
+@pytest.mark.parametrize("spelling", ["Refund", "REFUND", " refund "])
+def test_money_rules_apply_however_the_type_is_spelled(spelling):
+    """ "Refund" matched none of the rules written for "refund"."""
+    from app.agent.agents.resolver import _enforce_invariants
+
+    state = {"user_message": "refund please", "customer": {"id": 10, "name": "Chris Johnson"}}
+    action = _enforce_invariants({"type": spelling, "amount": 10_000}, state, billing=[])
+    assert action["type"] == "escalate"
+
+
+@pytest.mark.parametrize("unknown", ["wire_transfer", "", None, 7])
+def test_unknown_action_types_go_to_a_person(unknown):
+    from app.agent.agents.resolver import _enforce_invariants
+
+    state = {"user_message": "hello", "customer": {"id": 10, "name": "Chris Johnson"}}
+    assert _enforce_invariants({"type": unknown, "amount": 5}, state, billing=[])["type"] == "escalate"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_lookup_is_an_error_not_a_missing_customer():
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from app.agent.agents.investigator import validate_customer
+
+    db = MagicMock()
+    db.list_customers = AsyncMock(return_value=[])
+    db.execute_sql = AsyncMock(return_value={"success": False, "error": "timeout"})
+    with patch("app.agent.agents.investigator.get_supabase", return_value=db), \
+         pytest.raises(RuntimeError, match="Customer lookup failed"):
+        await validate_customer({"user_message": "Customer #10 Chris Johnson needs help", "thought_log": []})
