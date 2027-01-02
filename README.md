@@ -5,7 +5,7 @@
 **A multi-agent support engine that investigates tickets against a live database, proposes one action,
 and stops for a human before anything that moves money or changes an account.**
 
-### [▶ Watch a recorded run](docs/demo.gif) (the live API is offline for now) · [Eval scorecard](backend/evals/SCORECARD.md) · [Security model](#-treat-every-llm-output-as-hostile-input) · [API docs](https://api.aegis.edycu.dev/docs)
+### [▶ Try the live demo](https://aegis.edycu.dev) · [Recorded run](docs/demo.gif) · [Eval scorecard](backend/evals/SCORECARD.md) · [Security model](#-treat-every-llm-output-as-hostile-input) · [API docs](https://api.aegis.edycu.dev/docs)
 
 [![CI](https://github.com/edycutjong/aegis/actions/workflows/ci.yml/badge.svg)](https://github.com/edycutjong/aegis/actions/workflows/ci.yml)
 [![Evals](https://github.com/edycutjong/aegis/actions/workflows/evals.yml/badge.svg)](https://github.com/edycutjong/aegis/actions/workflows/evals.yml)
@@ -273,7 +273,7 @@ reject it. No other person has audited it. It found real defects; all are fixed 
 
 ## Run it
 
-The **[live demo](https://aegis.edycu.dev)** is offline while its API moves host. When it is up, one click
+In the **[live demo](https://aegis.edycu.dev)**, one click
 runs a real ticket through real models against a real database. The demo database is read-only, and approved actions
 are handed off as recommendations.
 
