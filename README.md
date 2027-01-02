@@ -124,7 +124,8 @@ unavailable (the screen then falls back to its rules alone).
 `gpt-6-luna` replaced `gpt-4.1` and `gpt-4.1-mini` in January 2027, before OpenAI shut them down on the 14th.
 Changing only the name would have broken it silently: by default the model reasons and rejects the
 temperature Aegis sends, so every step would have failed over to the backup. It runs with reasoning off
-(`REASONING_EFFORT=none`), since low reasoning failed on the same three golden tickets.
+(`REASONING_EFFORT=none`): on the golden set, low reasoning took 8.6s per ticket instead of 4.7s and scored
+98.6% with one safety violation, against 99.3% with none.
 
 ---
 
@@ -288,7 +289,7 @@ make preflight                          # every model answers, DB answers, privi
 
 | Command | What it does |
 |---|---|
-| `make test` | 670 backend + 244 frontend unit tests, 100% coverage gate on both |
+| `make test` | 671 backend + 244 frontend unit tests, 100% coverage gate on both |
 | `make e2e` | 32 Playwright tests (desktop + mobile), no backend or keys needed |
 | `make evals` | Golden set × 3 against real models → `backend/evals/SCORECARD.md` (~$0.05) |
 | `make ci` | lint → typecheck → test → audit → build |

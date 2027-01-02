@@ -61,6 +61,7 @@ class Settings:
 
         self.fast_model = os.getenv("FAST_MODEL", self.fast_model)
         self.smart_model = os.getenv("SMART_MODEL", self.smart_model)
+        self.reasoning_effort = os.getenv("REASONING_EFFORT", self.reasoning_effort)
 
         self.frontend_url = os.getenv("FRONTEND_URL", self.frontend_url)
 

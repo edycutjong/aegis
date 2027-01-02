@@ -20,6 +20,14 @@ class TestSettingsDefaults:
             s = Settings()
             assert s.smart_model == "gpt-6-luna"
 
+    def test_reasoning_effort_comes_from_the_environment(self):
+        """Regression: the setting existed but was never read, so an eval of
+        "low" reasoning silently measured "none"."""
+        with patch.dict(os.environ, {}, clear=True):
+            assert Settings().reasoning_effort == "none"
+        with patch.dict(os.environ, {"REASONING_EFFORT": "low"}, clear=True):
+            assert Settings().reasoning_effort == "low"
+
     def test_default_redis_url(self):
         with patch.dict(os.environ, {}, clear=True):
             s = Settings()
