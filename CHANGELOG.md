@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0](https://github.com/edycutjong/aegis/compare/v2.1.0...v2.2.0) (2027-01-02)
+
+
+### ✨ Features
+
+* **agent:** move every step to gpt-6-luna before gpt-4.1 shuts down ([#88](https://github.com/edycutjong/aegis/issues/88)) ([92c50ce](https://github.com/edycutjong/aegis/commit/92c50cea22be2cf23ea538992e7df67e79e547e7))
+* **api:** add the fly.io setup and read the visitor's address from its proxy ([#89](https://github.com/edycutjong/aegis/issues/89)) ([c0d3256](https://github.com/edycutjong/aegis/commit/c0d325634e3c9c4d4ac2d77a4b3bc7bb34e8dfdb))
+
+
+### 🐛 Bug Fixes
+
+* **agent:** ask a person before refusing money, and limit SQL to one customer ([#87](https://github.com/edycutjong/aegis/issues/87)) ([30aebe2](https://github.com/edycutjong/aegis/commit/30aebe2f72d748bd55ff3ab2d1c1a01e4a508a56))
+
+
+### 📚 Documentation
+
+* **docs:** link the live demo again now that its api is back ([#90](https://github.com/edycutjong/aegis/issues/90)) ([537dfac](https://github.com/edycutjong/aegis/commit/537dface4be24d6eca77e5dde7bd04d47a3b595a))
+
+
+### 📦 Build System
+
+* **deps:** bump lucide-react ([#85](https://github.com/edycutjong/aegis/issues/85)) ([cff034e](https://github.com/edycutjong/aegis/commit/cff034e098e9089d1296e1b6ad48815a166ba0ef))
+* **deps:** bump the actions group across 1 directory with 2 updates ([#75](https://github.com/edycutjong/aegis/issues/75)) ([adf3b7d](https://github.com/edycutjong/aegis/commit/adf3b7df948d1da024d242d86b1d99df7224b46c))
+* **deps:** bump the minor-and-patch group across 1 directory with 11 updates ([#83](https://github.com/edycutjong/aegis/issues/83)) ([da84ceb](https://github.com/edycutjong/aegis/commit/da84ceb2733721ad627e7316bf5030568d7bd157))
+
 ## [2.1.0](https://github.com/edycutjong/aegis/compare/v2.0.1...v2.1.0) (2026-12-26)
 
 
