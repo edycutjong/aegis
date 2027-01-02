@@ -13,12 +13,12 @@ class TestSettingsDefaults:
         with patch.dict(os.environ, {}, clear=True):
             get_settings.cache_clear()
             s = Settings()
-            assert s.fast_model == "gpt-4.1-mini"
+            assert s.fast_model == "gpt-6-luna"
 
     def test_default_smart_model(self):
         with patch.dict(os.environ, {}, clear=True):
             s = Settings()
-            assert s.smart_model == "gpt-4.1"
+            assert s.smart_model == "gpt-6-luna"
 
     def test_default_redis_url(self):
         with patch.dict(os.environ, {}, clear=True):

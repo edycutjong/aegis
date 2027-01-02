@@ -743,7 +743,16 @@ class TestModelSeesTheLedger:
         assert "charge $499.00, status failed" in text
         assert "6 days ago" in text
         assert "status failed took no money" in text
-        assert "A pending refund is already on its way" in text
+        assert "recorded but not paid out yet" not in text  # nothing of Emily's is pending
+
+    @pytest.mark.parametrize("kind", ["refund", "credit"])
+    def test_pending_money_is_mentioned_only_when_there_is_some(self, kind):
+        """Regression (gpt-6-luna evals): every ledger said a pending refund was
+        on its way, and the model brought it up in unrelated tickets."""
+        from app.agent.agents.resolver import _ledger
+        row = {"customer_id": 8, "type": kind, "amount": "49", "status": "pending"}
+        assert "recorded but not paid out yet" in _ledger([row], 8)
+        assert "recorded but not paid out yet" not in _ledger([{**row, "status": "completed"}], 8)
 
     def test_ledger_without_rows_or_dates(self):
         from app.agent.agents.resolver import _ledger

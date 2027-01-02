@@ -1,8 +1,9 @@
 """Model routing.
 
-SQL generation runs on the frontier model (SMART_MODEL, GPT-4.1), since a
-wrong query is the expensive mistake. Classification, action proposal and the
-reply run on FAST_MODEL (gpt-4.1-mini). Each primary fails over to a model
+Every step runs on gpt-6-luna, OpenAI's replacement for gpt-4.1 and
+gpt-4.1-mini, which shut down on 14 January 2027. SQL generation keeps its own
+setting (SMART_MODEL), since a wrong query is the expensive mistake; the other
+steps use FAST_MODEL. Each primary fails over to a model
 from a different vendor, and `failover_note` puts that on the trace, so the
 log never names a model that didn't answer.
 
@@ -39,6 +40,8 @@ MODEL_PRICING = {
     "gemini-2.5-flash": {"input": 0.30, "output": 2.50},
     "gemini-2.5-pro-preview-05-06": {"input": 1.25, "output": 10.00},
     # OpenAI
+    "gpt-6-luna": {"input": 0.10, "output": 0.50},  # checked 2027-01-02
+    # Shut down 2027-01-14; kept so older results still price.
     "gpt-4.1": {"input": 2.00, "output": 8.00},
     "gpt-4.1-mini": {"input": 0.40, "output": 1.60},
     # Anthropic
@@ -48,8 +51,8 @@ MODEL_PRICING = {
 
 # Task → Model complexity mapping
 TASK_MODEL_MAP = {
-    "classify_intent": "fast",      # FAST_MODEL (gpt-4.1-mini)
-    "write_sql": "smart",           # SMART_MODEL (GPT-4.1)
+    "classify_intent": "fast",      # FAST_MODEL
+    "write_sql": "smart",           # SMART_MODEL
     "propose_action": "fast",       # FAST_MODEL; the invariants hold whatever it proposes
     "generate_response": "fast",    # FAST_MODEL
 }
@@ -64,11 +67,25 @@ REQUEST_TIMEOUT_S = 30.0
 # stop a run. Groq is the OpenAI backup: free-tier limits make it a poor
 # primary but a usable second chance.
 FALLBACK_MODEL = {
-    "groq": "gpt-4.1-mini",
-    "google": "gpt-4.1-mini",
+    "groq": "gpt-6-luna",
+    "google": "gpt-6-luna",
     "openai": "openai/gpt-oss-120b",
-    "anthropic": "gpt-4.1-mini",
+    "anthropic": "gpt-6-luna",
 }
+
+
+def _openai_options(model_name: str) -> dict:
+    """Temperature and reasoning settings that this OpenAI model accepts.
+
+    gpt-4 models have no reasoning setting. gpt-6-luna reasons by default, and
+    while it does, it answers 400 to any temperature. Each primary hands off to
+    a backup on error, so a wrong setting here would quietly run every step on
+    the backup.
+    """
+    if model_name.startswith(("gpt-3", "gpt-4")):
+        return {"temperature": 0.1}
+    effort = get_settings().reasoning_effort
+    return {"reasoning_effort": effort, **({"temperature": 0.1} if effort == "none" else {})}
 
 
 def provider_of(model_name: str) -> str:
@@ -162,9 +179,9 @@ def _create_model(model_name: str, max_retries: int = 2):
         return ChatOpenAI(
             model=model_name,
             api_key=SecretStr(settings.openai_api_key),
-            temperature=0.1,
             max_retries=max_retries,
             timeout=REQUEST_TIMEOUT_S,
+            **_openai_options(model_name),
         )
     elif model_name.startswith("claude"):
         return ChatAnthropic(  # type: ignore[call-arg]  # `model` is a pydantic alias of model_name
