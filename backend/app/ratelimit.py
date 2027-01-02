@@ -56,17 +56,14 @@ class RateLimiter:
 
 
 def client_key(headers, fallback: str | None) -> str:
-    """Client identity behind the Railway edge.
+    """Client identity behind the Fly.io edge.
 
-    X-Real-IP is trusted because Railway's edge overwrites it with the real
-    peer address: a spoofed value is replaced (verified against the live
-    deployment, where ten requests with ten different X-Real-IP values were
-    all counted as one client). X-Forwarded-For is not used: its leftmost
-    entry is whatever the client sent. Behind a proxy that doesn't overwrite
-    X-Real-IP, this per-client window is spoofable, and the global daily cap
-    remains the real ceiling.
+    Fly-Client-IP is set by Fly's proxy to the address that connected to it.
+    X-Real-IP and X-Forwarded-For are not used: here they hold whatever the
+    client sent. Without Fly's proxy in front this window is spoofable, and
+    the global daily cap remains the real ceiling.
     """
-    real = headers.get("x-real-ip")
+    real = headers.get("fly-client-ip")
     if real:
         return real.strip()
     return fallback or "unknown"

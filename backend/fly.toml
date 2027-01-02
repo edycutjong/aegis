@@ -1,0 +1,28 @@
+# The demo API. Deploy from backend/: fly deploy --ha=false
+app = "aegis-api-edycu"
+primary_region = "sin"
+
+[env]
+  FRONTEND_URL = "https://aegis.edycu.dev"
+  # Groq's free tier allows 100 Prompt Guard checks a day. Stopping below that
+  # keeps every demo ticket screened by it.
+  DAILY_TICKET_CAP = "90"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  # One machine, always on: paused tickets and the daily cap live in memory.
+  auto_stop_machines = "off"
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[http_service.checks]]
+    method = "GET"
+    path = "/api/health"
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"

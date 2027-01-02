@@ -306,7 +306,7 @@ secrets. Dependabot, conventional commits, and release-please handle versioning.
 
 **Backend:** Python 3.12, FastAPI, LangGraph 1.x, LangChain-core 1.x, sqlglot, SSE · **Frontend:** Next.js 16, React 19,
 TypeScript, Tailwind 4 · **Data:** Supabase Postgres, Redis · **Models:** OpenAI (`gpt-6-luna`), Groq
-(Prompt Guard 2, `gpt-oss-120b` as backup) · **Ops:** Railway (API),
+(Prompt Guard 2, `gpt-oss-120b` as backup) · **Ops:** Fly.io (API),
 Vercel (web), LangSmith tracing, GitHub Actions
 
 ## Production gaps
